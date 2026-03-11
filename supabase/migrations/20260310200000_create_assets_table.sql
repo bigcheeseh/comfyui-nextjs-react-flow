@@ -7,7 +7,7 @@
 -- ============================================================
 
 -- Enable UUID generation
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 
 -- Create the asset_type enum for image vs video
 CREATE TYPE asset_type AS ENUM ('image', 'video');
@@ -17,7 +17,7 @@ CREATE TYPE asset_status AS ENUM ('pending', 'processing', 'completed', 'failed'
 
 -- Main assets table
 CREATE TABLE IF NOT EXISTS assets (
-  id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   prompt      TEXT NOT NULL,
   type        asset_type NOT NULL DEFAULT 'image',
