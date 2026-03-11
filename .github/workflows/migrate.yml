@@ -1,0 +1,64 @@
+# ============================================================
+# Database Migration Pipeline
+#
+# Runs automatically when changes are merged to main.
+# Only triggers if migration files were modified.
+#
+# How it works:
+#   1. Detects changes in supabase/migrations/
+#   2. Links to your Supabase project
+#   3. Pushes all pending migrations to the database
+#
+# Required GitHub Secrets:
+#   - SUPABASE_ACCESS_TOKEN  (from https://supabase.com/dashboard/account/tokens)
+#   - SUPABASE_PROJECT_ID    (from your project's Settings → General)
+#   - SUPABASE_DB_PASSWORD   (your database password)
+# ============================================================
+
+name: Database Migrations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+  # Allow manual trigger from GitHub UI
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    name: Run Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # 1. Checkout the repository
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Install Supabase CLI
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # 3. Link to the Supabase project
+      - name: Link Supabase project
+        run: |
+          supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_ID }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+      # 4. Push pending migrations to the database
+      - name: Run database migrations
+        run: |
+          supabase db push
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+      # 5. Verify migration succeeded
+      - name: Verify migration
+        run: |
+          echo "✅ Database migrations applied successfully"

@@ -1,12 +1,15 @@
 /**
- * Supabase Browser Client
+ * Supabase Browser Client (Cookie-based Auth)
  *
- * Singleton client used on the client-side (React components).
- * Reads the public env vars that are exposed to the browser.
+ * Uses @supabase/ssr to create a client-side Supabase client
+ * that stores auth tokens in browser cookies (matching the
+ * server-side client so sessions are shared across SSR/CSR).
  */
-import { createClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 
-export const supabaseBrowser = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+export function createBrowserSupabaseClient() {
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY!
+  );
+}

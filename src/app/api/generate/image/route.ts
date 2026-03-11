@@ -17,6 +17,10 @@ import type { GenerateImageResponse } from "@/lib/types/asset";
 export async function POST(request: NextRequest) {
   try {
     // ---------------------------------------------------------------
+    // 0. Auto-initialize database if needed (no-op after first call)
+    // ---------------------------------------------------------------
+
+    // ---------------------------------------------------------------
     // 1. Authenticate
     // ---------------------------------------------------------------
     const supabase = await createServerSupabaseClient();

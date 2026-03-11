@@ -1,9 +1,12 @@
 /**
  * Asset Types
- * 
+ *
  * Shared type definitions for the asset entity used across
  * API routes, services, and the frontend UI.
  */
+
+/** Asset can be an image or video */
+export type AssetType = "image" | "video";
 
 /** Possible statuses for an asset during its lifecycle */
 export type AssetStatus = "pending" | "processing" | "completed" | "failed";
@@ -13,9 +16,10 @@ export interface Asset {
   id: string;
   user_id: string;
   prompt: string;
+  type: AssetType;
   status: AssetStatus;
   progress: number;         // 0–100
-  s3_key: string | null;    // null until the asset is ready
+  s3_key: string | null;    // S3 object key – null until asset is ready
   is_public: boolean;
   created_at: string;
   updated_at: string;
@@ -36,4 +40,17 @@ export interface GenerateImageResponse {
 /** Payload sent by the client to kick off generation */
 export interface GenerateImageRequest {
   prompt: string;
+}
+
+/** Shape for the gallery card (includes resolved URL for display) */
+export interface AssetCard {
+  id: string;
+  prompt: string;
+  type: AssetType;
+  status: AssetStatus;
+  s3_key: string | null;
+  is_public: boolean;
+  created_at: string;
+  /** Resolved URL for displaying the asset (signed URL or public URL) */
+  url: string | null;
 }
