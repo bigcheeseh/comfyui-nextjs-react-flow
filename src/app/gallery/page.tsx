@@ -7,8 +7,8 @@
  */
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   Sparkles,
@@ -18,8 +18,10 @@ import {
   Loader2,
   LayoutDashboard,
   AlertCircle,
+  ExternalLink,
 } from "lucide-react";
 import type { AssetType } from "@/lib/types/asset";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 // ---------------------------------------------------------------------------
 // API helper
@@ -53,12 +55,40 @@ async function fetchPublicAssets(page: number): Promise<PublicAssetsResponse> {
 // ---------------------------------------------------------------------------
 
 export default function GalleryPage() {
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["public-assets", page],
     queryFn: () => fetchPublicAssets(page),
   });
+
+  // Real-time updates subscription
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient();
+
+    // Subscribe to changes in the assets table
+    // RLS will ensure we only receive updates for public assets
+    const channel = supabase
+      .channel("public-gallery")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "assets",
+        },
+        () => {
+          // Refresh the public assets list
+          queryClient.invalidateQueries({ queryKey: ["public-assets"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
 
   const assets = data?.assets ?? [];
   const total = data?.total ?? 0;
@@ -170,26 +200,38 @@ export default function GalleryPage() {
                   className="group rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition-colors hover:border-zinc-700"
                 >
                   {/* Preview — show actual image/video */}
-                  <div className="mb-3 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-zinc-800/40">
+                  <div className="relative mb-3 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-zinc-800/40">
                     {asset.url ? (
-                      asset.type === "video" ? (
-                        <video
-                          src={asset.url}
-                          className="h-full w-full object-cover"
-                          muted
-                          loop
-                          playsInline
-                          onMouseOver={(e) => (e.target as HTMLVideoElement).play()}
-                          onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
-                        />
-                      ) : (
-                        <img
-                          src={asset.url}
-                          alt={asset.prompt}
-                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      )
+                      <>
+                        {asset.type === "video" ? (
+                          <video
+                            src={asset.url}
+                            className="h-full w-full object-cover"
+                            muted
+                            loop
+                            playsInline
+                            onMouseOver={(e) => (e.target as HTMLVideoElement).play()}
+                            onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
+                          />
+                        ) : (
+                          <img
+                            src={asset.url}
+                            alt={asset.prompt}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            loading="lazy"
+                          />
+                        )}
+                        {/* External link button overlay */}
+                        <a
+                          href={asset.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="absolute top-2 right-2 rounded-full bg-zinc-900/80 p-1.5 text-zinc-300 opacity-0 transition-opacity hover:bg-zinc-800 hover:text-white group-hover:opacity-100"
+                          title="Open in new tab"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </>
                     ) : asset.type === "video" ? (
                       <Video className="h-10 w-10 text-zinc-600" />
                     ) : (

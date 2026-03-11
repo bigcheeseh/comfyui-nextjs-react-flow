@@ -13,7 +13,7 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -30,8 +30,10 @@ import {
   Clock,
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
 } from "lucide-react";
 import type { AssetCard, AssetStatus } from "@/lib/types/asset";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -124,26 +126,38 @@ function AssetCardItem({
   return (
     <div className="group rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition-colors hover:border-zinc-700">
       {/* Preview area — show actual image/video if URL is available */}
-      <div className="mb-3 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-zinc-800/40">
+      <div className="relative mb-3 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-zinc-800/40">
         {asset.url && asset.status === "completed" ? (
-          asset.type === "video" ? (
-            <video
-              src={asset.url}
-              className="h-full w-full object-cover"
-              muted
-              loop
-              playsInline
-              onMouseOver={(e) => (e.target as HTMLVideoElement).play()}
-              onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
-            />
-          ) : (
-            <img
-              src={asset.url}
-              alt={asset.prompt}
-              className="h-full w-full object-cover transition-transform group-hover:scale-105"
-              loading="lazy"
-            />
-          )
+          <>
+            {asset.type === "video" ? (
+              <video
+                src={asset.url}
+                className="h-full w-full object-cover"
+                muted
+                loop
+                playsInline
+                onMouseOver={(e) => (e.target as HTMLVideoElement).play()}
+                onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
+              />
+            ) : (
+              <img
+                src={asset.url}
+                alt={asset.prompt}
+                className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                loading="lazy"
+              />
+            )}
+            {/* External link button overlay */}
+            <a
+              href={asset.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="absolute top-2 right-2 rounded-full bg-zinc-900/80 p-1.5 text-zinc-300 opacity-0 transition-opacity hover:bg-zinc-800 hover:text-white group-hover:opacity-100"
+              title="Open in new tab"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          </>
         ) : asset.type === "video" ? (
           <Video className="h-10 w-10 text-zinc-600" />
         ) : (
@@ -218,6 +232,33 @@ export default function DashboardPage() {
     queryKey: ["my-assets", page],
     queryFn: () => fetchMyAssets(page),
   });
+
+  // Real-time updates subscription
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient();
+
+    // Subscribe to all changes in the assets table
+    // RLS will ensure we only receive changes for our own assets
+    const channel = supabase
+      .channel("dashboard-assets")
+      .on(
+        "postgres_changes",
+        {
+          event: "*", // Listen to INSERT, UPDATE, DELETE
+          schema: "public",
+          table: "assets",
+        },
+        () => {
+          // Refresh the assets list when any change occurs
+          queryClient.invalidateQueries({ queryKey: ["my-assets"] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
 
   // Toggle visibility mutation
   const toggleMutation = useMutation({

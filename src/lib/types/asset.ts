@@ -30,6 +30,8 @@ export interface AssetStatusResponse {
   status: AssetStatus;
   progress: number;
   s3_key: string | null;
+  url: string;
+  type?: 'video' | 'image'
 }
 
 /** Shape returned by the generate endpoint */

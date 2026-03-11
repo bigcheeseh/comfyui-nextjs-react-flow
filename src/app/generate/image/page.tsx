@@ -24,12 +24,14 @@ import Link from "next/link";
 import {
   Sparkles,
   ImageIcon,
+  Video,
   Loader2,
   CheckCircle2,
   AlertCircle,
   Globe,
   LayoutDashboard,
   LogOut,
+  ExternalLink,
 } from "lucide-react";
 import type {
   GenerateImageResponse,
@@ -286,19 +288,47 @@ export default function GenerateImagePage() {
             <div className="mt-6 space-y-6">
               <ProgressBar progress={progress} status={status ?? "pending"} />
 
-              {/* Completed – show placeholder image */}
+              {/* Completed – show generated asset */}
               {status === "completed" && (
                 <div className="flex flex-col items-center gap-4">
-                  <div className="flex h-64 w-full items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800/40">
-                    <div className="flex flex-col items-center gap-3 text-zinc-500">
-                      <ImageIcon className="h-12 w-12 text-zinc-600" />
-                      <span className="text-sm">
-                        Image generated successfully
-                      </span>
-                      <span className="font-mono text-xs text-zinc-600">
-                        {statusQuery.data?.s3_key}
-                      </span>
-                    </div>
+                  <div className="group relative flex h-80 w-full items-center justify-center overflow-hidden rounded-xl border border-zinc-700 bg-zinc-800/40">
+                    {statusQuery.data?.url ? (
+                      <>
+                        {statusQuery.data.type === "video" ? (
+                          <video
+                            src={statusQuery.data.url}
+                            className="h-full w-full object-contain"
+                            controls
+                            autoPlay
+                            muted
+                            loop
+                          />
+                        ) : (
+                          <img
+                            src={statusQuery.data.url}
+                            alt={prompt}
+                            className="h-full w-full object-contain"
+                          />
+                        )}
+                        {/* External link button overlay */}
+                        <a
+                          href={statusQuery.data.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="absolute top-3 right-3 rounded-full bg-zinc-900/80 p-2 text-zinc-300 opacity-0 transition-opacity hover:bg-zinc-800 hover:text-white group-hover:opacity-100"
+                          title="Open in new tab"
+                        >
+                          <ExternalLink className="h-5 w-5" />
+                        </a>
+                      </>
+                    ) : (
+                      <div className="flex flex-col items-center gap-3 text-zinc-500">
+                        <ImageIcon className="h-12 w-12 text-zinc-600" />
+                        <span className="text-sm">
+                          Image generated successfully
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-3">
                     <Link
