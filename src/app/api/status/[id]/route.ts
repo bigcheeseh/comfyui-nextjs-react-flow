@@ -50,6 +50,7 @@ export async function GET(
       status: asset.status,
       progress: asset.progress,
       s3_key: asset.s3_key,
+      url: undefined,
     };
 
     return NextResponse.json(response);

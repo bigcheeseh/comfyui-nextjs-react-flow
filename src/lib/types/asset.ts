@@ -30,7 +30,7 @@ export interface AssetStatusResponse {
   status: AssetStatus;
   progress: number;
   s3_key: string | null;
-  url: string;
+  url?: string;
   type?: 'video' | 'image'
 }
 
