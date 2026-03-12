@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { AssetType } from "@/lib/types/asset";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import Image from "next/image";
 
 // ---------------------------------------------------------------------------
 // API helper
@@ -228,7 +229,7 @@ export default function GalleryPage() {
                             onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
                           />
                         ) : (
-                          <img
+                          <Image
                             src={asset.url}
                             alt={asset.prompt}
                             className="h-full w-full object-cover transition-transform group-hover:scale-105"

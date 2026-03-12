@@ -24,7 +24,6 @@ import Link from "next/link";
 import {
   Sparkles,
   ImageIcon,
-  Video,
   Loader2,
   CheckCircle2,
   AlertCircle,
@@ -39,6 +38,7 @@ import type {
   GenerationType,
 } from "@/lib/types/asset";
 import { saveLocalAsset } from "@/lib/storage/indexed-db";
+import Image from "next/image";
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -338,10 +338,12 @@ export default function GenerateImagePage() {
                             loop
                           />
                         ) : (
-                          <img
+                          <Image
                             src={statusQuery.data.url}
                             alt={prompt}
-                            className="h-full w-full object-contain"
+                            fill
+                            className="object-contain"
+                            unoptimized={statusQuery.data.url.startsWith('data:')}
                           />
                         )}
                         {/* External link button overlay */}

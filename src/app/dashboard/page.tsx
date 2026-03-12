@@ -35,6 +35,7 @@ import {
 import type { AssetCard, AssetStatus } from "@/lib/types/asset";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { getLocalAsset } from "@/lib/storage/indexed-db";
+import Image from "next/image";
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -188,11 +189,12 @@ function AssetCardItem({
                 onMouseOut={(e) => (e.target as HTMLVideoElement).pause()}
               />
             ) : (
-              <img
+              <Image
                 src={displayUrl}
                 alt={asset.prompt}
-                className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                loading="lazy"
+                fill
+                className="object-cover transition-transform group-hover:scale-105"
+                unoptimized={displayUrl.startsWith('data:')}
               />
             )}
             <a
@@ -259,6 +261,7 @@ export default function DashboardPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [galleryChannel, setGalleryChannel] = useState<any>(null);
 
   // Fetch user's assets
   const { data, isLoading, error } = useQuery({
@@ -288,8 +291,14 @@ export default function DashboardPage() {
       )
       .subscribe();
 
+    // Initialize public-gallery channel for broadcasting updates
+    const gChannel = supabase.channel("public-gallery");
+    gChannel.subscribe();
+    setGalleryChannel(gChannel);
+
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(gChannel);
     };
   }, [queryClient]);
 
@@ -297,6 +306,16 @@ export default function DashboardPage() {
   const publishMutation = useMutation({
     mutationFn: publishAsset,
     onMutate: (id) => setProcessingId(id),
+    onSuccess: () => {
+      // Broadcast refresh to gallery
+      if (galleryChannel) {
+        galleryChannel.send({
+          type: "broadcast",
+          event: "refresh",
+          payload: {},
+        });
+      }
+    },
     onSettled: () => {
       setProcessingId(null);
       queryClient.invalidateQueries({ queryKey: ["my-assets"] });
@@ -307,6 +326,16 @@ export default function DashboardPage() {
   const unpublishMutation = useMutation({
     mutationFn: unpublishAsset,
     onMutate: (id) => setProcessingId(id),
+    onSuccess: () => {
+      // Broadcast refresh to gallery
+      if (galleryChannel) {
+        galleryChannel.send({
+          type: "broadcast",
+          event: "refresh",
+          payload: {},
+        });
+      }
+    },
     onSettled: () => {
       setProcessingId(null);
       queryClient.invalidateQueries({ queryKey: ["my-assets"] });
