@@ -234,6 +234,8 @@ export default function GalleryPage() {
                             alt={asset.prompt}
                             className="h-full w-full object-cover transition-transform group-hover:scale-105"
                             loading="lazy"
+                            width={200}
+                            height={200}
                           />
                         )}
                         {/* External link button overlay */}

@@ -145,18 +145,32 @@ function StatusBadge({ status }: { status: AssetStatus }) {
 
 interface AssetCardItemProps {
   asset: AssetCard;
-  onPublish: (id: string) => void;
-  onUnpublish: (id: string) => void;
-  isProcessing: boolean;
+
 }
 
 function AssetCardItem({
   asset,
-  onPublish,
-  onUnpublish,
-  isProcessing,
+
 }: AssetCardItemProps) {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
+
+  const queryClient = useQueryClient();
+  const { isPending: isPublishing, mutateAsync: onPublish} = useMutation({
+    mutationFn: publishAsset,
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
+    },
+    onError: (err: Error) => alert(err.message),
+  });
+
+  const { isPending: isUnpublishing, mutateAsync: onUnpublish, } = useMutation({
+    mutationFn: unpublishAsset,
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
+    },
+  });
+
+  const isProcessing = isPublishing || isUnpublishing 
 
   // Try to load from IndexedDB if not published
   useEffect(() => {
@@ -170,7 +184,7 @@ function AssetCardItem({
     }
   }, [asset.id, asset.url, asset.status]);
 
-  const displayUrl = asset.url || localUrl;
+  const displayUrl = asset.url || localUrl
 
   return (
     <div className="group rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition-colors hover:border-zinc-700">
@@ -233,8 +247,8 @@ function AssetCardItem({
             onClick={() => asset.is_public ? onUnpublish(asset.id) : onPublish(asset.id)}
             disabled={isProcessing}
             className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${asset.is_public
-                ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-                : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
+              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+              : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
               } disabled:opacity-50`}
           >
             {isProcessing ? (
@@ -260,8 +274,6 @@ export default function DashboardPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [galleryChannel, setGalleryChannel] = useState<any>(null);
 
   // Fetch user's assets
   const { data, isLoading, error } = useQuery({
@@ -294,54 +306,11 @@ export default function DashboardPage() {
     // Initialize public-gallery channel for broadcasting updates
     const gChannel = supabase.channel("public-gallery");
     gChannel.subscribe();
-    setGalleryChannel(gChannel);
-
     return () => {
       supabase.removeChannel(channel);
       supabase.removeChannel(gChannel);
     };
   }, [queryClient]);
-
-  // Mutations
-  const publishMutation = useMutation({
-    mutationFn: publishAsset,
-    onMutate: (id) => setProcessingId(id),
-    onSuccess: () => {
-      // Broadcast refresh to gallery
-      if (galleryChannel) {
-        galleryChannel.send({
-          type: "broadcast",
-          event: "refresh",
-          payload: {},
-        });
-      }
-    },
-    onSettled: () => {
-      setProcessingId(null);
-      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
-    },
-    onError: (err: Error) => alert(err.message),
-  });
-
-  const unpublishMutation = useMutation({
-    mutationFn: unpublishAsset,
-    onMutate: (id) => setProcessingId(id),
-    onSuccess: () => {
-      // Broadcast refresh to gallery
-      if (galleryChannel) {
-        galleryChannel.send({
-          type: "broadcast",
-          event: "refresh",
-          payload: {},
-        });
-      }
-    },
-    onSettled: () => {
-      setProcessingId(null);
-      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
-    },
-  });
-
   // Sign out
   async function handleSignOut() {
     await signOut();
@@ -455,9 +424,6 @@ export default function DashboardPage() {
                 <AssetCardItem
                   key={asset.id}
                   asset={asset}
-                  onPublish={(id) => publishMutation.mutate(id)}
-                  onUnpublish={(id) => unpublishMutation.mutate(id)}
-                  isProcessing={processingId === asset.id}
                 />
               ))}
             </div>
