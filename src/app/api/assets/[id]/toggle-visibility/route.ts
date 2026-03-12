@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { togglePublicStatus } from "@/services/storage.service";
+import { broadcastGalleryChange } from "@/lib/supabase/broadcast";
 
 export async function PATCH(
   _request: NextRequest,
@@ -66,6 +67,14 @@ export async function PATCH(
       .select("id, is_public, s3_key")
       .eq("id", id)
       .single();
+
+    // 6. Broadcast gallery change when toggling to private.
+    //    postgres_changes won't fire for other users because RLS hides
+    //    the row once is_public becomes false. No broadcast needed when
+    //    toggling to public — the normal postgres_changes SELECT event works.
+    if (!updated?.is_public) {
+      await broadcastGalleryChange(id, "toggled-private");
+    }
 
     return NextResponse.json(updated);
   } catch (err) {

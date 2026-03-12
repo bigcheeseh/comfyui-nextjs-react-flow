@@ -67,10 +67,13 @@ export default function GalleryPage() {
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
 
-    // Subscribe to changes in the assets table
-    // RLS will ensure we only receive updates for public assets
-    const channel = supabase
-      .channel("public-gallery")
+    // 1. postgres_changes: fires when a NEW public asset appears or an
+    //    existing public asset is updated (RLS allows SELECT on is_public = true).
+    //    NOTE: This will NOT fire when another user sets is_public = false,
+    //    because the viewer loses RLS access to the row before the event
+    //    is delivered.
+    const pgChannel = supabase
+      .channel("public-gallery-pg")
       .on(
         "postgres_changes",
         {
@@ -79,14 +82,25 @@ export default function GalleryPage() {
           table: "assets",
         },
         () => {
-          // Refresh the public assets list
           queryClient.invalidateQueries({ queryKey: ["public-assets"] });
         }
       )
       .subscribe();
 
+    // 2. Broadcast channel: The server API routes broadcast a message on
+    //    "gallery-changes" whenever an asset is published/unpublished.
+    //    Broadcast is NOT subject to RLS, so all gallery viewers receive it
+    //    even when the row becomes invisible due to is_public = false.
+    const broadcastChannel = supabase
+      .channel("gallery-changes")
+      .on("broadcast", { event: "gallery-changed" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["public-assets"] });
+      })
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(pgChannel);
+      supabase.removeChannel(broadcastChannel);
     };
   }, [queryClient]);
 

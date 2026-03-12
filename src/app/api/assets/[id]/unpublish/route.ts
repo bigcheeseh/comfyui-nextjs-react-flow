@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { deleteAsset } from "@/services/storage.service";
+import { broadcastGalleryChange } from "@/lib/supabase/broadcast";
 
 /**
  * POST /api/assets/:id/unpublish
@@ -61,6 +62,11 @@ export async function POST(
     if (updateError) {
       throw updateError;
     }
+
+    // 5. Broadcast gallery change so other users' galleries update in real-time.
+    //    postgres_changes won't fire for other users because RLS hides the row
+    //    once is_public becomes false (the viewer loses SELECT access).
+    await broadcastGalleryChange(id, "unpublished");
 
     return NextResponse.json(updated);
   } catch (err) {
