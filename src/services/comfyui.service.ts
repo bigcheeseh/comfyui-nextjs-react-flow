@@ -13,58 +13,63 @@
  *  4. Resolves with a storage path once complete.
  */
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
-import { uploadAsset, ensureStorageBucket } from "@/services/storage.service";
+
+// Simple in-memory cache for mock buffers (for demo/development purposes)
+// We use 'global' to ensure the cache survives HMR/reloads in development.
+const globalWithCache = global as typeof globalThis & {
+  mockBufferCache?: Map<string, string>;
+};
+
+if (!globalWithCache.mockBufferCache) {
+  globalWithCache.mockBufferCache = new Map();
+}
+const mockBufferCache = globalWithCache.mockBufferCache;
+
+/**
+ * Retrieves a mock buffer from the cache.
+ */
+export function getMockBuffer(assetId: string): string | undefined {
+  const buffer = mockBufferCache.get(assetId);
+  console.log(`[ComfyUI Mock] Cache GET for ${assetId}: ${buffer ? "FOUND" : "NOT FOUND"}`);
+  return buffer;
+}
 
 /**
  * Simulates a ComfyUI image generation request.
- *
- * @param assetId  – The UUID of the asset record in Supabase.
- * @param prompt   – The user-supplied text prompt.
- *
- * This runs asynchronously in the background (fire-and-forget
- * from the route handler's perspective). Progress is written
- * directly to the database so the client can poll for updates.
  */
 export async function mockComfyUIGenerate(
   assetId: string,
   prompt: string
-): Promise<void | string> {
+): Promise<void> {
   const supabase = createAdminSupabaseClient();
 
-  // Ensure the storage bucket exists before uploading
-  await ensureStorageBucket();
-
-  // Simulate several progress steps over ~5 seconds
+  // Simulate several progress steps over ~3 seconds
   const steps = [10, 30, 50, 70, 90, 100];
 
   for (const progress of steps) {
-    // Simulate processing time between each step
-    await sleep(800);
+    await sleep(500);
 
     const isComplete = progress === 100;
 
     if (isComplete) {
-      // Simulate generated data (data-uri)
-      // In production, ComfyUI would return the actual generated image
-      // For this mock, we just use a small base64 pixel
-      const mockDataUri = createMockPngBuffer();
+      const mockBuffer = createMockPngBuffer();
+      
+      // Store in cache
+      mockBufferCache.set(assetId, mockBuffer);
+      console.log(`[ComfyUI Mock] Cache SET for ${assetId} (length: ${mockBuffer.length})`);
 
-      // Update DB with completed status
-      // We do NOT save to s3_key here, as it's stored locally in IndexedDB first
+      // Update DB
       await supabase
         .from("assets")
         .update({
           status: "completed",
           progress: 100,
-          s3_key: null, 
           updated_at: new Date().toISOString(),
         })
         .eq("id", assetId);
         
-        console.log(`[ComfyUI Mock] Completed asset ${assetId}. Record updated (no S3 upload).`);
-        return mockDataUri
+        console.log(`[ComfyUI Mock] Completed asset ${assetId}. Record updated.`);
     } else {
-      // Update progress in DB
       await supabase
         .from("assets")
         .update({
@@ -75,10 +80,6 @@ export async function mockComfyUIGenerate(
         .eq("id", assetId);
     }
   }
-
-  console.log(
-    `[ComfyUI Mock] Generation complete for asset ${assetId} | prompt: "${prompt}"`
-  );
 }
 
 /**

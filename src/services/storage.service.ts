@@ -28,55 +28,6 @@ import { createAdminSupabaseClient } from "@/lib/supabase/server";
 const BUCKET_NAME = "assets";
 
 // ---------------------------------------------------------------------------
-// Bucket Initialization (auto-create on first use)
-// ---------------------------------------------------------------------------
-
-let bucketInitialized = false;
-
-/**
- * Ensures the "assets" storage bucket exists in Supabase.
- * Creates it if missing. Safe to call multiple times (cached).
- */
-export async function ensureStorageBucket(): Promise<void> {
-  if (bucketInitialized) return;
-
-  const supabase = createAdminSupabaseClient();
-
-  // Check if bucket exists
-  const { data: buckets } = await supabase.storage.listBuckets();
-  const exists = buckets?.some((b) => b.name === BUCKET_NAME);
-
-  if (!exists) {
-    console.log(`[storage] Creating "${BUCKET_NAME}" bucket...`);
-    const { error } = await supabase.storage.createBucket(BUCKET_NAME, {
-      // Public bucket = files in "public/" prefix are accessible without auth
-      // Private files still require signed URLs
-      public: true,
-      // Max file size: 50MB (images and videos)
-      fileSizeLimit: 50 * 1024 * 1024,
-      allowedMimeTypes: [
-        "image/png",
-        "image/jpeg",
-        "image/webp",
-        "image/gif",
-        "video/mp4",
-        "video/webm",
-      ],
-    });
-
-    if (error) {
-      console.error("[storage] Failed to create bucket:", error);
-      throw error;
-    }
-    console.log(`[storage] ✓ Bucket "${BUCKET_NAME}" created`);
-  } else {
-    console.log(`[storage] ✓ Bucket "${BUCKET_NAME}" already exists`);
-  }
-
-  bucketInitialized = true;
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 

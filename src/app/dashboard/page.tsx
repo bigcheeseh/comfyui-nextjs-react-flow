@@ -35,6 +35,7 @@ import {
 import type { AssetCard, AssetStatus } from "@/lib/types/asset";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { getLocalAsset } from "@/lib/storage/indexed-db";
+import { useGenerationTracker } from "@/providers/generation-provider";
 import Image from "next/image";
 
 // ---------------------------------------------------------------------------
@@ -145,19 +146,27 @@ function StatusBadge({ status }: { status: AssetStatus }) {
 
 interface AssetCardItemProps {
   asset: AssetCard;
-
+  isLoading?: boolean;
 }
 
 function AssetCardItem({
   asset,
+  isLoading
 }: AssetCardItemProps) {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
+  const { trackGeneration } = useGenerationTracker();
 
   const queryClient = useQueryClient();
   const [isTransitionPending, startTransition] = useTransition();
   const [isOptimisticPublic, setOptimisticPublic] = useOptimistic(asset.is_public);
 
   const isProcessing = isTransitionPending;
+  // Track generation if it's not complete or failed
+  useEffect(() => {
+    if (asset.status === "pending" || asset.status === "processing") {
+      trackGeneration(asset.id);
+    }
+  }, [asset.id, asset.status, trackGeneration]);
 
   // Wrap in startTransition so useOptimistic holds the value
   // until the refetch completes (not just until the mutation resolves).
@@ -194,7 +203,7 @@ function AssetCardItem({
         }
       });
     }
-  }, [asset.id, asset.url, asset.status]);
+  }, [asset.id, asset.url, asset.status, isLoading]);
 
   const displayUrl = asset.url || localUrl
 
@@ -278,7 +287,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-
+  const { activeIds } = useGenerationTracker();
   // Fetch user's assets
   const { data, isLoading, error } = useQuery({
     queryKey: ["my-assets", page],
@@ -428,6 +437,7 @@ export default function DashboardPage() {
                 <AssetCardItem
                   key={asset.id}
                   asset={asset}
+                  isLoading={activeIds.includes(asset.id)}
                 />
               ))}
             </div>

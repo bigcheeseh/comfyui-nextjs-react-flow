@@ -2,13 +2,11 @@
  * GET /api/status/:id
  *
  * Returns the current generation status for a given asset.
- *
- * Response shape:
- *  { status: AssetStatus, progress: number, s3_key: string | null }
  */
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSignedUrlForAsset, getPublicUrl } from "@/services/storage.service";
+import { getMockBuffer } from "@/services/comfyui.service";
 import type { AssetStatusResponse } from "@/lib/types/asset";
 
 export async function GET(
@@ -49,6 +47,8 @@ export async function GET(
 
     // Resolve URL if completed
     let url: string | null = null;
+    let buffer: string | undefined = undefined;
+
     if (asset.status === "completed") {
       if (asset.s3_key) {
         // If already published, get from storage
@@ -62,9 +62,16 @@ export async function GET(
           console.warn(`[status] Failed to get URL for ${id}:`, err);
         }
       } else {
-        // If not yet published, return the mock data-uri
-        // (In production, this would be retrieved from a temporary cache or the worker)
-        url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+        // If not yet published, check the mock buffer cache
+        const mockBuffer = getMockBuffer(id);
+        console.log(`[status] Polling for ${id}: Cache check result: ${mockBuffer ? "EXISTS" : "MISSING"}`);
+        if (mockBuffer) {
+          buffer = mockBuffer;
+          url = `data:image/png;base64,${mockBuffer}`;
+        } else {
+          // Fallback to minimal mock if not in cache (shouldn't happen in normal mock flow)
+          url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+        }
       }
     }
 
@@ -75,8 +82,10 @@ export async function GET(
       url: url || undefined,
       type: asset.type,
       generation_type: asset.generation_type,
+      buffer, // Typed buffer property
     };
 
+    console.log(`[status] Returning response for ${id}: status=${response.status}, hasBuffer=${!!response.buffer}`);
     return NextResponse.json(response);
   } catch (err) {
     console.error("[status] Unexpected error:", err);

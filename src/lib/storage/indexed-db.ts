@@ -34,7 +34,16 @@ export async function saveLocalAsset(id: string, buffer?: string): Promise<void>
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
     const store = transaction.objectStore(STORE_NAME);
-    const data = new Blob([Buffer.from(buffer)])
+    
+    // Convert base64 to Blob
+    const byteCharacters = atob(buffer);
+    const byteNumbers = new Array(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const byteArray = new Uint8Array(byteNumbers);
+    const data = new Blob([byteArray], { type: "image/png" });
+    
     const request = store.put(data, id);
 
     request.onerror = () => reject(request.error);
@@ -52,6 +61,7 @@ export async function getLocalAsset(id: string): Promise<Blob | string | null> {
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(id);
 
+    console.log({ request })
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });

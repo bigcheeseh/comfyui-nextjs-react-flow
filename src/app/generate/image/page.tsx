@@ -38,6 +38,7 @@ import type {
   GenerationType,
 } from "@/lib/types/asset";
 import { saveLocalAsset } from "@/lib/storage/indexed-db";
+import { useGenerationTracker } from "@/providers/generation-provider";
 import Image from "next/image";
 
 // ---------------------------------------------------------------------------
@@ -134,6 +135,7 @@ function ProgressBar({ progress, status }: ProgressBarProps) {
 
 export default function GenerateImagePage() {
   const router = useRouter();
+  const { trackGeneration } = useGenerationTracker();
   const [prompt, setPrompt] = useState("");
   const [generatedItem, setGeneratedItem] = useState<GenerateImageResponse | null>(null);
   const [genType, setGenType] = useState<GenerationType>("text-to-image");
@@ -144,6 +146,10 @@ export default function GenerateImagePage() {
     onSuccess: (data) => {
       console.log({ data })
       setGeneratedItem(data);
+      // Track generation globally so it continues even if we navigate away
+      if (data.asset_id) {
+        trackGeneration(data.asset_id);
+      }
     },
   });
 
@@ -163,16 +169,6 @@ export default function GenerateImagePage() {
   const isGenerating = generateMutation.isPending;
   const status = statusQuery.data?.status;
   const progress = statusQuery.data?.progress ?? 0;
-
-  // Effect to save to IndexedDB when completed
-  useEffect(() => {
-    if (status === "completed" && statusQuery.data?.url && generatedItem?.asset_id) {
-      // Save the generated asset locally
-      saveLocalAsset(generatedItem?.asset_id, generatedItem.buffer).catch(err => {
-        console.error("Failed to save asset locally:", err);
-      });
-    }
-  }, [status, statusQuery.data?.url, generatedItem?.asset_id]);
 
   // Handle form submission
   function handleGenerate() {

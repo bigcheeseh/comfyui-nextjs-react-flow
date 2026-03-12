@@ -37,6 +37,8 @@ export interface AssetStatusResponse {
   url?: string;
   type?: AssetType;
   generation_type?: GenerationType;
+  /** Base64 buffer for local storage (IndexedDB) */
+  buffer?: string;
 }
 
 /** Shape returned by the generate endpoint */
