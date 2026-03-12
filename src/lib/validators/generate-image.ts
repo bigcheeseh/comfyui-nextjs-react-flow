@@ -1,17 +1,16 @@
-/**
- * Zod Validation Schema – Generate Image Request
- *
- * Validates that the incoming prompt is a non-empty string
- * within a reasonable length bound.
- */
 import { z } from "zod";
 
+/**
+ * Zod schema for the image/video generation request.
+ * Validates the input prompt and optional generation parameters.
+ */
 export const generateImageSchema = z.object({
-  prompt: z
-    .string()
-    .min(1, "Prompt is required")
-    .max(2000, "Prompt must be 2000 characters or fewer"),
+  prompt: z.string().min(1, "Prompt is required"),
+  type: z.enum(["image", "video"]).optional().default("image"),
+  generation_type: z
+    .enum(["text-to-image", "image-to-video", "continue-video"])
+    .optional()
+    .default("text-to-image"),
 });
 
-/** Inferred TypeScript type from the Zod schema */
-export type GenerateImageInput = z.infer<typeof generateImageSchema>;
+export type GenerateImageSchema = z.infer<typeof generateImageSchema>;

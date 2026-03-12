@@ -44,34 +44,24 @@ export async function mockComfyUIGenerate(
     const isComplete = progress === 100;
 
     if (isComplete) {
-      // Generate a mock image (1x1 PNG placeholder)
+      // Simulate generated data (data-uri)
       // In production, ComfyUI would return the actual generated image
-      const mockImageBuffer = createMockPngBuffer();
+      // For this mock, we just use a small base64 pixel
+      const mockDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-      // Get the user_id for proper path structure
-      // Path: private/{userId}/{assetId}/generated-image.png
-      const { data: assetRecord } = await supabase
-        .from("assets")
-        .select("user_id")
-        .eq("id", assetId)
-        .single();
-
-      const userId = assetRecord?.user_id ?? "unknown";
-      const storagePath = `private/${userId}/${assetId}/generated-image.png`;
-
-      // Upload to Supabase Storage
-      await uploadAsset(storagePath, mockImageBuffer, "image/png");
-
-      // Update DB with completed status and storage path
+      // Update DB with completed status
+      // We do NOT save to s3_key here, as it's stored locally in IndexedDB first
       await supabase
         .from("assets")
         .update({
           status: "completed",
           progress: 100,
-          s3_key: storagePath,
+          s3_key: null, 
           updated_at: new Date().toISOString(),
         })
         .eq("id", assetId);
+        
+      console.log(`[ComfyUI Mock] Completed asset ${assetId}. Record updated (no S3 upload).`);
     } else {
       // Update progress in DB
       await supabase

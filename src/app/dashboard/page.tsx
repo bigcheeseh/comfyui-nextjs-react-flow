@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import type { AssetCard, AssetStatus } from "@/lib/types/asset";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { getLocalAsset } from "@/lib/storage/indexed-db";
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -52,13 +53,42 @@ async function fetchMyAssets(page: number): Promise<AssetsResponse> {
   return res.json();
 }
 
-async function toggleVisibility(assetId: string): Promise<void> {
-  const res = await fetch(`/api/assets/${assetId}/toggle-visibility`, {
-    method: "PATCH",
+async function publishAsset(assetId: string): Promise<void> {
+  // 1. Get from IndexedDB
+  const data = await getLocalAsset(assetId);
+  if (!data) throw new Error("Local asset not found. Cannot publish.");
+
+  // 2. Prepare file
+  let file: Blob;
+  if (typeof data === 'string' && data.startsWith('data:')) {
+    const res = await fetch(data);
+    file = await res.blob();
+  } else {
+    file = data as Blob;
+  }
+
+  // 3. Upload and Publish
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch(`/api/assets/${assetId}/publish`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error ?? "Failed to publish asset");
+  }
+}
+
+async function unpublishAsset(assetId: string): Promise<void> {
+  const res = await fetch(`/api/assets/${assetId}/unpublish`, {
+    method: "POST",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error ?? "Failed to toggle visibility");
+    throw new Error(err.error ?? "Failed to unpublish asset");
   }
 }
 
@@ -114,24 +144,42 @@ function StatusBadge({ status }: { status: AssetStatus }) {
 
 interface AssetCardItemProps {
   asset: AssetCard;
-  onToggleVisibility: (id: string) => void;
-  isToggling: boolean;
+  onPublish: (id: string) => void;
+  onUnpublish: (id: string) => void;
+  isProcessing: boolean;
 }
 
 function AssetCardItem({
   asset,
-  onToggleVisibility,
-  isToggling,
+  onPublish,
+  onUnpublish,
+  isProcessing,
 }: AssetCardItemProps) {
+  const [localUrl, setLocalUrl] = useState<string | null>(null);
+
+  // Try to load from IndexedDB if not published
+  useEffect(() => {
+    if (!asset.url && asset.status === "completed") {
+      getLocalAsset(asset.id).then((data) => {
+        if (data) {
+          if (typeof data === "string") setLocalUrl(data);
+          else setLocalUrl(URL.createObjectURL(data));
+        }
+      });
+    }
+  }, [asset.id, asset.url, asset.status]);
+
+  const displayUrl = asset.url || localUrl;
+
   return (
     <div className="group rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition-colors hover:border-zinc-700">
-      {/* Preview area — show actual image/video if URL is available */}
+      {/* Preview area */}
       <div className="relative mb-3 flex h-40 items-center justify-center overflow-hidden rounded-lg bg-zinc-800/40">
-        {asset.url && asset.status === "completed" ? (
+        {displayUrl && asset.status === "completed" ? (
           <>
             {asset.type === "video" ? (
               <video
-                src={asset.url}
+                src={displayUrl}
                 className="h-full w-full object-cover"
                 muted
                 loop
@@ -141,15 +189,14 @@ function AssetCardItem({
               />
             ) : (
               <img
-                src={asset.url}
+                src={displayUrl}
                 alt={asset.prompt}
                 className="h-full w-full object-cover transition-transform group-hover:scale-105"
                 loading="lazy"
               />
             )}
-            {/* External link button overlay */}
             <a
-              href={asset.url}
+              href={displayUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="absolute top-2 right-2 rounded-full bg-zinc-900/80 p-1.5 text-zinc-300 opacity-0 transition-opacity hover:bg-zinc-800 hover:text-white group-hover:opacity-100"
@@ -167,49 +214,35 @@ function AssetCardItem({
 
       {/* Info */}
       <div className="space-y-2">
-        {/* Status + Type row */}
         <div className="flex items-center justify-between">
           <StatusBadge status={asset.status} />
-          <span className="text-xs uppercase tracking-wider text-zinc-600">
-            {asset.type}
+          <span className="text-[10px] uppercase tracking-wider text-zinc-600 font-bold">
+            {asset.generation_type?.replace(/-/g, ' ')}
           </span>
         </div>
 
-        {/* Prompt */}
         <p className="line-clamp-2 text-sm text-zinc-300" title={asset.prompt}>
           {asset.prompt}
         </p>
 
-        {/* Date */}
-        <p className="text-xs text-zinc-600">
-          {new Date(asset.created_at).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </p>
-
-        {/* Visibility toggle – only for completed assets */}
+        {/* Publish / Unpublish button */}
         {asset.status === "completed" && (
           <button
-            onClick={() => onToggleVisibility(asset.id)}
-            disabled={isToggling}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-              asset.is_public
+            onClick={() => asset.is_public ? onUnpublish(asset.id) : onPublish(asset.id)}
+            disabled={isProcessing}
+            className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${asset.is_public
                 ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
                 : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
-            } disabled:opacity-50`}
+              } disabled:opacity-50`}
           >
-            {isToggling ? (
+            {isProcessing ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : asset.is_public ? (
               <Globe className="h-3 w-3" />
             ) : (
               <Lock className="h-3 w-3" />
             )}
-            {asset.is_public ? "Public" : "Private"}
+            {asset.is_public ? "Published" : "Publish to Gallery"}
           </button>
         )}
       </div>
@@ -225,7 +258,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
   // Fetch user's assets
   const { data, isLoading, error } = useQuery({
@@ -260,12 +293,22 @@ export default function DashboardPage() {
     };
   }, [queryClient]);
 
-  // Toggle visibility mutation
-  const toggleMutation = useMutation({
-    mutationFn: toggleVisibility,
-    onMutate: (id) => setTogglingId(id),
+  // Mutations
+  const publishMutation = useMutation({
+    mutationFn: publishAsset,
+    onMutate: (id) => setProcessingId(id),
     onSettled: () => {
-      setTogglingId(null);
+      setProcessingId(null);
+      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
+    },
+    onError: (err: Error) => alert(err.message),
+  });
+
+  const unpublishMutation = useMutation({
+    mutationFn: unpublishAsset,
+    onMutate: (id) => setProcessingId(id),
+    onSettled: () => {
+      setProcessingId(null);
       queryClient.invalidateQueries({ queryKey: ["my-assets"] });
     },
   });
@@ -336,8 +379,7 @@ export default function DashboardPage() {
         <div className="mb-8">
           <h1 className="text-2xl font-bold">My Assets</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Manage your generated images and videos. Toggle visibility to share
-            publicly.
+            Manage your generated images and videos locally. Publish to the gallery to share with others.
           </p>
         </div>
 
@@ -364,15 +406,14 @@ export default function DashboardPage() {
               No assets yet
             </h2>
             <p className="mt-1 max-w-sm text-sm text-zinc-500">
-              Generate your first AI image to get started. Your creations will
-              appear here.
+              Generate your first AI creation to get started. Your creations are stored locally until published.
             </p>
             <Link
               href="/generate/image"
               className="mt-6 flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:from-violet-500 hover:to-fuchsia-500"
             >
               <Sparkles className="h-4 w-4" />
-              Generate Image
+              Generate Creation
             </Link>
           </div>
         )}
@@ -385,8 +426,9 @@ export default function DashboardPage() {
                 <AssetCardItem
                   key={asset.id}
                   asset={asset}
-                  onToggleVisibility={(id) => toggleMutation.mutate(id)}
-                  isToggling={togglingId === asset.id}
+                  onPublish={(id) => publishMutation.mutate(id)}
+                  onUnpublish={(id) => unpublishMutation.mutate(id)}
+                  isProcessing={processingId === asset.id}
                 />
               ))}
             </div>

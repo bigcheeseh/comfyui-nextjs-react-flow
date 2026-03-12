@@ -17,7 +17,7 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -36,17 +36,23 @@ import {
 import type {
   GenerateImageResponse,
   AssetStatusResponse,
+  GenerationType,
 } from "@/lib/types/asset";
+import { saveLocalAsset } from "@/lib/storage/indexed-db";
 
 // ---------------------------------------------------------------------------
 // API helpers
 // ---------------------------------------------------------------------------
 
-async function postGenerateImage(prompt: string): Promise<GenerateImageResponse> {
+async function postGenerateImage(prompt: string, generationType: GenerationType): Promise<GenerateImageResponse> {
   const res = await fetch("/api/generate/image", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ 
+      prompt, 
+      type: generationType === 'text-to-image' ? 'image' : 'video',
+      generation_type: generationType 
+    }),
   });
 
   if (!res.ok) {
@@ -130,10 +136,11 @@ export default function GenerateImagePage() {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
   const [assetId, setAssetId] = useState<string | null>(null);
+  const [genType, setGenType] = useState<GenerationType>("text-to-image");
 
   // ------ Mutation: kick off generation ------
   const generateMutation = useMutation({
-    mutationFn: (p: string) => postGenerateImage(p),
+    mutationFn: (p: string) => postGenerateImage(p, genType),
     onSuccess: (data) => {
       setAssetId(data.asset_id);
     },
@@ -155,6 +162,16 @@ export default function GenerateImagePage() {
   const isGenerating = generateMutation.isPending;
   const status = statusQuery.data?.status;
   const progress = statusQuery.data?.progress ?? 0;
+
+  // Effect to save to IndexedDB when completed
+  useEffect(() => {
+    if (status === "completed" && statusQuery.data?.url && assetId) {
+      // Save the generated asset locally
+      saveLocalAsset(assetId, statusQuery.data.url).catch(err => {
+        console.error("Failed to save asset locally:", err);
+      });
+    }
+  }, [status, statusQuery.data?.url, assetId]);
 
   // Handle form submission
   function handleGenerate() {
@@ -217,29 +234,46 @@ export default function GenerateImagePage() {
         <div className="mb-10 flex flex-col items-center gap-3">
           <div className="flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-4 py-1.5 text-sm text-zinc-400">
             <Sparkles className="h-4 w-4 text-violet-400" />
-            AI Image Generation
+            AI Content Generation
           </div>
           <h1 className="text-center text-4xl font-bold tracking-tight">
             Turn your ideas into{" "}
             <span className="bg-gradient-to-r from-violet-400 to-fuchsia-400 bg-clip-text text-transparent">
-              stunning images
+              reality
             </span>
           </h1>
           <p className="max-w-md text-center text-zinc-500">
-            Describe the image you want to create and our AI will generate it
+            Choose a mode, describe your vision, and our AI will generate it
             for you in seconds.
           </p>
         </div>
 
         {/* Main Card */}
         <div className="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 shadow-2xl shadow-violet-500/5 backdrop-blur-sm">
+          {/* Generation Type Selector */}
+          <div className="mb-6 flex flex-wrap justify-center gap-2">
+            {(["text-to-image", "image-to-video", "continue-video"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setGenType(t)}
+                className={`rounded-full border px-4 py-1.5 text-xs font-medium transition-all ${
+                  genType === t
+                    ? "border-violet-500 bg-violet-500/10 text-violet-400 shadow-[0_0_15px_rgba(139,92,246,0.1)]"
+                    : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300"
+                }`}
+              >
+                {t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+              </button>
+            ))}
+          </div>
+
           {/* Prompt Input */}
           <div className="space-y-4">
             <label
               htmlFor="prompt"
               className="block text-sm font-medium text-zinc-300"
             >
-              Prompt
+              {genType.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')} Prompt
             </label>
             <textarea
               id="prompt"
@@ -251,7 +285,7 @@ export default function GenerateImagePage() {
                   handleGenerate();
                 }
               }}
-              placeholder='e.g. "A futuristic cityscape at sunset, cyberpunk style, neon lights reflecting on wet streets"'
+              placeholder={`Describe your ${genType.includes('video') ? 'video' : 'image'}...`}
               className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-800/60 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-600 outline-none transition-colors focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/30"
             />
 
@@ -264,12 +298,12 @@ export default function GenerateImagePage() {
               {isGenerating ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Submitting…
+                  Generating…
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  Generate Image
+                  Generate {genType.includes('video') ? 'Video' : 'Image'}
                 </>
               )}
             </button>

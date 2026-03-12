@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { prompt } = parsed.data;
+    const { prompt, type, generation_type } = parsed.data;
 
     // ---------------------------------------------------------------
     // 3. Create a new asset record in Supabase (status: pending)
@@ -59,6 +59,8 @@ export async function POST(request: NextRequest) {
       .insert({
         user_id: user.id,
         prompt,
+        type,
+        generation_type,
         status: "pending",
         progress: 0,
         s3_key: null,

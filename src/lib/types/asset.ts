@@ -8,6 +8,9 @@
 /** Asset can be an image or video */
 export type AssetType = "image" | "video";
 
+/** Possible generation methods */
+export type GenerationType = "text-to-image" | "image-to-video" | "continue-video";
+
 /** Possible statuses for an asset during its lifecycle */
 export type AssetStatus = "pending" | "processing" | "completed" | "failed";
 
@@ -17,9 +20,10 @@ export interface Asset {
   user_id: string;
   prompt: string;
   type: AssetType;
+  generation_type: GenerationType;
   status: AssetStatus;
   progress: number;         // 0–100
-  s3_key: string | null;    // S3 object key – null until asset is ready
+  s3_key: string | null;    // S3 object key – null until published
   is_public: boolean;
   created_at: string;
   updated_at: string;
@@ -31,7 +35,8 @@ export interface AssetStatusResponse {
   progress: number;
   s3_key: string | null;
   url?: string;
-  type?: 'video' | 'image'
+  type?: AssetType;
+  generation_type?: GenerationType;
 }
 
 /** Shape returned by the generate endpoint */
@@ -49,6 +54,7 @@ export interface AssetCard {
   id: string;
   prompt: string;
   type: AssetType;
+  generation_type: GenerationType;
   status: AssetStatus;
   s3_key: string | null;
   is_public: boolean;
