@@ -13,7 +13,7 @@
  */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useOptimistic, useTransition, use } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -150,12 +150,18 @@ interface AssetCardItemProps {
 
 function AssetCardItem({
   asset,
-
 }: AssetCardItemProps) {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
 
+  console.log({ ispublic: asset.is_public })
   const queryClient = useQueryClient();
-  const { isPending: isPublishing, mutateAsync: onPublish} = useMutation({
+  const [isTransitionPending, startTransition] = useTransition();
+  const [isOptimisticPublic, setOptimisticPublic] = useOptimistic(asset.is_public);
+  // const [isProcessing, setIsProcessing] = useState(false);
+
+  const isProcessing = isTransitionPending
+
+  const { mutateAsync: doPublish } = useMutation({
     mutationFn: publishAsset,
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["my-assets"] });
@@ -163,14 +169,28 @@ function AssetCardItem({
     onError: (err: Error) => alert(err.message),
   });
 
-  const { isPending: isUnpublishing, mutateAsync: onUnpublish, } = useMutation({
+  const { mutateAsync: doUnpublish } = useMutation({
     mutationFn: unpublishAsset,
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["my-assets"] });
     },
   });
 
-  const isProcessing = isPublishing || isUnpublishing 
+  // Wrap in startTransition so useOptimistic holds the value
+  // for the entire duration of the async mutation.
+  function handleTogglePublish() {
+  
+    startTransition(async () => {
+      if (asset.is_public) {
+        setOptimisticPublic(false);
+        await doUnpublish(asset.id);
+      } else {
+        setOptimisticPublic(true);
+        await doPublish(asset.id);
+      }
+    });
+  }
+
 
   // Try to load from IndexedDB if not published
   useEffect(() => {
@@ -242,25 +262,24 @@ function AssetCardItem({
         </p>
 
         {/* Publish / Unpublish button */}
-        {asset.status === "completed" && (
-          <button
-            onClick={() => asset.is_public ? onUnpublish(asset.id) : onPublish(asset.id)}
-            disabled={isProcessing}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${asset.is_public
-              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-              : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
-              } disabled:opacity-50`}
-          >
-            {isProcessing ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : asset.is_public ? (
-              <Globe className="h-3 w-3" />
-            ) : (
-              <Lock className="h-3 w-3" />
-            )}
-            {asset.is_public ? "Published" : "Publish to Gallery"}
-          </button>
-        )}
+
+        <button
+          onClick={handleTogglePublish}
+          disabled={isProcessing}
+          className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${isOptimisticPublic
+            ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
+            : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
+            } disabled:opacity-50`}
+        >
+          {/* {isProcessing ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : isOptimisticPublic ? (
+            <Globe className="h-3 w-3" />
+          ) : (
+            <Lock className="h-3 w-3" />
+          )} */}
+          {isOptimisticPublic ? "Published" : "Publish to Gallery"}
+        </button>
       </div>
     </div>
   );
