@@ -135,22 +135,23 @@ function ProgressBar({ progress, status }: ProgressBarProps) {
 export default function GenerateImagePage() {
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
-  const [assetId, setAssetId] = useState<string | null>(null);
+  const [generatedItem, setGeneratedItem] = useState<GenerateImageResponse | null>(null);
   const [genType, setGenType] = useState<GenerationType>("text-to-image");
 
   // ------ Mutation: kick off generation ------
   const generateMutation = useMutation({
     mutationFn: (p: string) => postGenerateImage(p, genType),
     onSuccess: (data) => {
-      setAssetId(data.asset_id);
+      console.log({ data })
+      setGeneratedItem(data);
     },
   });
 
   // ------ Query: poll status while generating ------
   const statusQuery = useQuery({
-    queryKey: ["asset-status", assetId],
-    queryFn: () => fetchAssetStatus(assetId!),
-    enabled: !!assetId, // only poll when we have an asset
+    queryKey: ["asset-status", generatedItem?.asset_id],
+    queryFn: () => fetchAssetStatus(generatedItem?.asset_id || ''),
+    enabled: Boolean(generatedItem?.asset_id), // only poll when we have an asset
     refetchInterval: (query) => {
       // Stop polling once we reach a terminal state
       const status = query.state.data?.status;
@@ -165,19 +166,19 @@ export default function GenerateImagePage() {
 
   // Effect to save to IndexedDB when completed
   useEffect(() => {
-    if (status === "completed" && statusQuery.data?.url && assetId) {
+    if (status === "completed" && statusQuery.data?.url && generatedItem?.asset_id) {
       // Save the generated asset locally
-      saveLocalAsset(assetId, statusQuery.data.url).catch(err => {
+      saveLocalAsset(generatedItem?.asset_id, generatedItem.buffer).catch(err => {
         console.error("Failed to save asset locally:", err);
       });
     }
-  }, [status, statusQuery.data?.url, assetId]);
+  }, [status, statusQuery.data?.url, generatedItem?.asset_id]);
 
   // Handle form submission
   function handleGenerate() {
     if (!prompt.trim() || isGenerating) return;
     // Reset previous generation
-    setAssetId(null);
+    setGeneratedItem(null);
     generateMutation.mutate(prompt);
   }
 
@@ -318,7 +319,7 @@ export default function GenerateImagePage() {
           )}
 
           {/* Progress Section */}
-          {assetId && (
+          {generatedItem?.asset_id && (
             <div className="mt-6 space-y-6">
               <ProgressBar progress={progress} status={status ?? "pending"} />
 
@@ -375,7 +376,7 @@ export default function GenerateImagePage() {
                     </Link>
                     <button
                       onClick={() => {
-                        setAssetId(null);
+                        setGeneratedItem(null);
                         setPrompt("");
                         generateMutation.reset();
                       }}
@@ -396,7 +397,7 @@ export default function GenerateImagePage() {
                   </p>
                   <button
                     onClick={() => {
-                      setAssetId(null);
+                      setGeneratedItem(null);
                       generateMutation.reset();
                     }}
                     className="rounded-lg border border-red-500/20 px-4 py-2 text-sm text-red-400 transition-colors hover:border-red-500/40"

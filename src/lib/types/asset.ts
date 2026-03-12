@@ -42,6 +42,7 @@ export interface AssetStatusResponse {
 /** Shape returned by the generate endpoint */
 export interface GenerateImageResponse {
   asset_id: string;
+  buffer?: string | void;
 }
 
 /** Payload sent by the client to kick off generation */

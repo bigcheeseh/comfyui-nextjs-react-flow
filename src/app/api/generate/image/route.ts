@@ -82,14 +82,18 @@ export async function POST(request: NextRequest) {
     //    (In production, this would enqueue a job or call an
     //     external API and a webhook would update progress.)
     // ---------------------------------------------------------------
-    mockComfyUIGenerate(asset.id, prompt).catch((err) =>
+    // let buffer: string | undefined = undefined;
+    const buffer = await mockComfyUIGenerate(asset.id, prompt)
+
+    .catch((err) =>
       console.error("[generate/image] ComfyUI mock error:", err)
     );
 
+    console.log({ buffer })
     // ---------------------------------------------------------------
     // 5. Return the asset_id to the client
     // ---------------------------------------------------------------
-    const response: GenerateImageResponse = { asset_id: asset.id };
+    const response: GenerateImageResponse = { asset_id: asset.id, buffer };
     return NextResponse.json(response, { status: 201 });
   } catch (err) {
     console.error("[generate/image] Unexpected error:", err);

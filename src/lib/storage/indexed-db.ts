@@ -28,11 +28,13 @@ export async function openDB(): Promise<IDBDatabase> {
 /**
  * Saves an asset (Blob or Data URL) to IndexedDB.
  */
-export async function saveLocalAsset(id: string, data: Blob | string): Promise<void> {
+export async function saveLocalAsset(id: string, buffer?: string): Promise<void> {
+  if(!buffer) return
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
     const store = transaction.objectStore(STORE_NAME);
+    const data = new Blob([Buffer.from(buffer)])
     const request = store.put(data, id);
 
     request.onerror = () => reject(request.error);
