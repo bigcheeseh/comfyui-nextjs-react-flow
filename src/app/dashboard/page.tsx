@@ -13,8 +13,8 @@
  */
 "use client";
 
-import { useState, useEffect, useOptimistic, useTransition, use } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect, useOptimistic, useTransition } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -153,41 +153,33 @@ function AssetCardItem({
 }: AssetCardItemProps) {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
 
-  console.log({ ispublic: asset.is_public })
   const queryClient = useQueryClient();
   const [isTransitionPending, startTransition] = useTransition();
   const [isOptimisticPublic, setOptimisticPublic] = useOptimistic(asset.is_public);
-  // const [isProcessing, setIsProcessing] = useState(false);
 
-  const isProcessing = isTransitionPending
-
-  const { mutateAsync: doPublish } = useMutation({
-    mutationFn: publishAsset,
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
-    },
-    onError: (err: Error) => alert(err.message),
-  });
-
-  const { mutateAsync: doUnpublish } = useMutation({
-    mutationFn: unpublishAsset,
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["my-assets"] });
-    },
-  });
+  const isProcessing = isTransitionPending;
 
   // Wrap in startTransition so useOptimistic holds the value
-  // for the entire duration of the async mutation.
+  // until the refetch completes (not just until the mutation resolves).
+  // The invalidateQueries is awaited INSIDE the transition — this prevents
+  // the flash where useOptimistic reverts to the old base state before
+  // the fresh server data arrives.
   function handleTogglePublish() {
-  
     startTransition(async () => {
-      if (asset.is_public) {
-        setOptimisticPublic(false);
-        await doUnpublish(asset.id);
-      } else {
-        setOptimisticPublic(true);
-        await doPublish(asset.id);
+      try {
+        if (asset.is_public) {
+          setOptimisticPublic(false);
+          await unpublishAsset(asset.id);
+        } else {
+          setOptimisticPublic(true);
+          await publishAsset(asset.id);
+        }
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Operation failed");
       }
+      // Await refetch INSIDE the transition so useOptimistic keeps
+      // the optimistic value until fresh server data replaces it.
+      await queryClient.invalidateQueries({ queryKey: ["my-assets"] });
     });
   }
 
@@ -271,13 +263,6 @@ function AssetCardItem({
             : "border-zinc-700 bg-zinc-800/40 text-zinc-400 hover:bg-zinc-800"
             } disabled:opacity-50`}
         >
-          {/* {isProcessing ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : isOptimisticPublic ? (
-            <Globe className="h-3 w-3" />
-          ) : (
-            <Lock className="h-3 w-3" />
-          )} */}
           {isOptimisticPublic ? "Published" : "Publish to Gallery"}
         </button>
       </div>
