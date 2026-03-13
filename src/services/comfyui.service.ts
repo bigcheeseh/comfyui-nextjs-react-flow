@@ -39,7 +39,8 @@ const COMFYUI_URL = process.env.COMFYUI_URL || "127.0.0.1:8188";
 export async function generateWithComfyUI(
   assetId: string,
   prompt: string,
-  externalWorkflow?: GenerationType
+  externalWorkflow?: GenerationType,
+  files: File[] = []
 ): Promise<void> {
   const supabase = createAdminSupabaseClient();
   const clientId = randomUUID();
@@ -80,8 +81,34 @@ export async function generateWithComfyUI(
       throw new Error("No ComfyUI workflow provided (missing in request, COMFYUI_WORKFLOW env var, and default file)");
     }
 
+    // 1.5 Upload files if any
+    const uploadedFilenames: string[] = [];
+    for (const file of files) {
+      try {
+        const formData = new FormData();
+        formData.append("image", file);
+        formData.append("overwrite", "true");
+
+        const uploadRes = await fetch(`http://${COMFYUI_URL}/upload/image`, {
+          method: "POST",
+          body: formData,
+        });
+        
+        if (uploadRes.ok) {
+          const result = await uploadRes.json();
+          uploadedFilenames.push(result.name);
+          console.log(`[ComfyUI] Uploaded file to ComfyUI: ${result.name}`);
+        } else {
+          console.error(`[ComfyUI] Failed to upload file: ${uploadRes.statusText}`);
+        }
+      } catch (err) {
+        console.error(`[ComfyUI] Error uploading file:`, err);
+      }
+    }
+
     // 2. Inject prompt into workflow
-    injectPrompt(workflow, prompt);
+    // If we had image inputs, we would inject uploadedFilenames here as well
+    injectPrompt(workflow, prompt, uploadedFilenames);
 
     // 3. Connect to ComfyUI
     await client.connect();
@@ -153,7 +180,7 @@ export async function generateWithComfyUI(
  * Simple helper to inject prompt into a ComfyUI workflow JSON.
  * It specifically targets the node with _meta.title === "user_prompt".
  */
-function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string) {
+function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, uploadedFilenames?: string[]) {
   let injected = false;
   for (const nodeId in workflow) {
     const node = workflow[nodeId as keyof COMFY_UI_WORKFLOW_TYPE];
@@ -163,9 +190,13 @@ function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string) {
       if (node.inputs && 'text' in node.inputs) {
         node.inputs.text = prompt;
         injected = true;
-        break; // Found our specific node, stop searching
       }
     }
+    
+    // Example: If we had a node for user_image, we'd inject the first uploaded filename
+    // if (node._meta?.title === "user_image" && uploadedFilenames?.length) {
+    //   node.inputs.image = uploadedFilenames[0];
+    // }
   }
 
   if (!injected) {

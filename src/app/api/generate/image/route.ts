@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { generateImageSchema } from "@/lib/validators/generate-image";
 import { generateWithComfyUI } from "@/services/comfyui.service";
-import type { GenerateImageResponse } from "@/lib/types/asset";
+import type { GenerateImageResponse, GenerationType } from "@/lib/types/asset";
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,19 +37,28 @@ export async function POST(request: NextRequest) {
     }
 
     // ---------------------------------------------------------------
-    // 2. Validate request body
+    // 2. Validate request body (FormData)
     // ---------------------------------------------------------------
-    const body: unknown = await request.json();
-    const parsed = generateImageSchema.safeParse(body);
+    const formData = await request.formData();
+    
+    const prompt = formData.get("prompt") as string;
+    const type = (formData.get("type") as "image" | "video") || "image";
+    const generation_type = formData.get("generation_type") as GenerationType;
 
-    if (!parsed.success) {
+    if (!prompt) {
       return NextResponse.json(
-        { error: "Validation failed", issues: parsed.error.issues },
+        { error: "Validation failed", issues: ["Prompt is required"] },
         { status: 400 }
       );
     }
 
-    const { prompt, type, generation_type } = parsed.data;
+    // Extract files (we can prefix them or just grab all File objects)
+    const files: File[] = [];
+    for (const [key, value] of formData.entries()) {
+      if (value instanceof File) {
+        files.push(value);
+      }
+    }
 
     // ---------------------------------------------------------------
     // 3. Create a new asset record in Supabase (status: pending)
@@ -80,7 +89,7 @@ export async function POST(request: NextRequest) {
     // ---------------------------------------------------------------
     // 4. Fire-and-forget: start ComfyUI generation
     // ---------------------------------------------------------------
-    generateWithComfyUI(asset.id, prompt, generation_type).catch((err) =>
+    generateWithComfyUI(asset.id, prompt, generation_type, files).catch((err) =>
       console.error("[generate/image] ComfyUI generation error:", err)
     );
 

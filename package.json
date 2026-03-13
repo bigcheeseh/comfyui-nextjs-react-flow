@@ -17,6 +17,7 @@
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.99.0",
     "@tanstack/react-query": "^5.90.21",
+    "@xyflow/react": "^12.10.1",
     "comfy-ui-client": "^0.1.2",
     "lucide-react": "^0.577.0",
     "next": "16.1.6",

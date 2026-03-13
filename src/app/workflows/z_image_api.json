@@ -161,18 +161,5 @@
     "_meta": {
       "title": "user_prompt"
     }
-  },
-  "190": {
-    "inputs": {
-      "filename_prefix": "ComfyUI",
-      "images": [
-        "8",
-        0
-      ]
-    },
-    "class_type": "SaveImage",
-    "_meta": {
-      "title": "save_user_image"
-    }
   }
 }

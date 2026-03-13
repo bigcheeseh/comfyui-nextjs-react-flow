@@ -8,7 +8,7 @@ export const generateImageSchema = z.object({
   prompt: z.string().min(1, "Prompt is required"),
   type: z.enum(["image", "video"]).optional().default("image"),
   generation_type: z
-    .enum(["text-to-image", "edit-image", "image-to-video", "continue-video"])
+    .enum(["text-to-image", "edit-image", "text-to-video", "image-to-video", "continue-video"])
     .optional()
     .default("text-to-image"),
 });
