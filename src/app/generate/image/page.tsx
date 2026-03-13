@@ -23,8 +23,14 @@ import { Sparkles, LayoutDashboard, Globe, LogOut, ArrowRight } from "lucide-rea
 import { useRouter } from "next/navigation";
 import { useGenerationTracker } from "@/providers/generation-provider";
 
+import CustomEdge from "@/components/edges/CustomEdge";
+
 const nodeTypes = {
   generationNode: GenerationNode,
+};
+
+const edgeTypes = {
+  custom: CustomEdge,
 };
 
 let id = 0;
@@ -48,7 +54,7 @@ function DnDFlow() {
   );
 
   const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge(params, eds)),
+    (params: Connection) => setEdges((eds) => addEdge({ ...params, type: 'custom' }, eds)),
     []
   );
 
@@ -245,7 +251,8 @@ function DnDFlow() {
           </div>
           
           <div className="mt-auto rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-400">
-            Drag nodes to the canvas to create a workflow. Connect outputs to inputs to chain generations.
+            <p>Drag nodes to the canvas to create a workflow. Connect outputs to inputs to chain generations.</p>
+            <p className="mt-2 text-zinc-500">Select an edge or node and press Backspace to delete it, or use the X button.</p>
           </div>
         </aside>
 
@@ -260,6 +267,8 @@ function DnDFlow() {
             onDrop={onDrop}
             onDragOver={onDragOver}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            deleteKeyCode={["Backspace", "Delete"]}
             fitView
             className="bg-zinc-950"
             colorMode="dark"

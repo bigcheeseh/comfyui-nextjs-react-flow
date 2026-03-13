@@ -2,11 +2,12 @@
 
 import { memo, useState, useEffect } from "react";
 import { Handle, Position, useReactFlow } from "@xyflow/react";
-import { Loader2, Image as ImageIcon, Video, AlertCircle, Play, Upload } from "lucide-react";
+import { Loader2, Image as ImageIcon, Video, AlertCircle, Play, Upload, X } from "lucide-react";
 import type { GenerationType } from "@/lib/types/asset";
 import Image from "next/image";
 import { useGenerationTracker } from "@/providers/generation-provider";
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 export type NodeType = GenerationType;
 
@@ -48,6 +49,11 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
 function GenerationNodeComponent({ id, data }: { id: string; data: NodeData }) {
   const config = TYPE_CONFIG[data.nodeType];
   const { trackGeneration, isGenerating } = useGenerationTracker();
+  const { deleteElements } = useReactFlow();
+
+  const handleDelete = useCallback(() => {
+    deleteElements({ nodes: [{ id }] });
+  }, [id, deleteElements]);
 
   // Track status polling if assetId exists
   const { data: statusData } = useQuery({
@@ -95,9 +101,18 @@ function GenerationNodeComponent({ id, data }: { id: string; data: NodeData }) {
           {config.output === "video" ? <Video className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
           {config.title}
         </div>
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-          {status}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+            {status}
+          </span>
+          <button 
+            onClick={handleDelete}
+            className="text-zinc-500 hover:text-red-400 transition-colors"
+            title="Delete node"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="p-4 space-y-4">
