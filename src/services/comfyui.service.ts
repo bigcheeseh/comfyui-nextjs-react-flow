@@ -10,6 +10,7 @@ import { randomUUID } from "crypto";
 import { readFile } from "fs/promises";
 import path from "path";
 import workflowJSON from "../app/workflows/z_image_api.json"
+import { GenerationType } from "@/lib/types/asset";
 
 export type COMFY_UI_WORKFLOW_TYPE = typeof workflowJSON
 // Simple in-memory cache for buffers (for demo/development purposes)
@@ -38,7 +39,7 @@ const COMFYUI_URL = process.env.COMFYUI_URL || "127.0.0.1:8188";
 export async function generateWithComfyUI(
   assetId: string,
   prompt: string,
-  externalWorkflow?: COMFY_UI_WORKFLOW_TYPE
+  externalWorkflow?: GenerationType
 ): Promise<void> {
   const supabase = createAdminSupabaseClient();
   const clientId = randomUUID();
@@ -46,7 +47,16 @@ export async function generateWithComfyUI(
 
   try {
     // 1. Get workflow
-    let workflow = externalWorkflow;
+    let workflow;
+
+    switch (externalWorkflow) {
+      case 'text-to-image':
+        workflow = workflowJSON
+        break;
+      default:
+        workflow = workflowJSON
+        break;
+    }
     if (!workflow && process.env.COMFYUI_WORKFLOW) {
       try {
         workflow = JSON.parse(process.env.COMFYUI_WORKFLOW);

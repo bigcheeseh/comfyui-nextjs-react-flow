@@ -8,10 +8,9 @@ export const generateImageSchema = z.object({
   prompt: z.string().min(1, "Prompt is required"),
   type: z.enum(["image", "video"]).optional().default("image"),
   generation_type: z
-    .enum(["text-to-image", "image-to-video", "continue-video"])
+    .enum(["text-to-image", "edit-image", "image-to-video", "continue-video"])
     .optional()
     .default("text-to-image"),
-  workflow: z.record(z.any(), z.any()).optional(),
 });
 
 export type GenerateImageSchema = z.infer<typeof generateImageSchema>;
