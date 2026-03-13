@@ -60,8 +60,6 @@ export async function getLocalAsset(id: string): Promise<Blob | string | null> {
     const transaction = db.transaction(STORE_NAME, "readonly");
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(id);
-
-    console.log({ request })
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
   });

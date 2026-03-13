@@ -11,7 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { generateImageSchema } from "@/lib/validators/generate-image";
-import { mockComfyUIGenerate } from "@/services/comfyui.service";
+import { COMFY_UI_WORKFLOW_TYPE, generateWithComfyUI } from "@/services/comfyui.service";
 import type { GenerateImageResponse } from "@/lib/types/asset";
 
 export async function POST(request: NextRequest) {
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { prompt, type, generation_type } = parsed.data;
+    const { prompt, type, generation_type, workflow } = parsed.data;
 
     // ---------------------------------------------------------------
     // 3. Create a new asset record in Supabase (status: pending)
@@ -78,12 +78,10 @@ export async function POST(request: NextRequest) {
     }
 
     // ---------------------------------------------------------------
-    // 4. Fire-and-forget: start mock ComfyUI generation
-    //    (In production, this would enqueue a job or call an
-    //     external API and a webhook would update progress.)
+    // 4. Fire-and-forget: start ComfyUI generation
     // ---------------------------------------------------------------
-    mockComfyUIGenerate(asset.id, prompt).catch((err) =>
-      console.error("[generate/image] ComfyUI mock error:", err)
+    generateWithComfyUI(asset.id, prompt, workflow as COMFY_UI_WORKFLOW_TYPE).catch((err) =>
+      console.error("[generate/image] ComfyUI generation error:", err)
     );
 
     // ---------------------------------------------------------------

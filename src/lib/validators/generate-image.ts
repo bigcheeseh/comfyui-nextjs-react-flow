@@ -11,6 +11,7 @@ export const generateImageSchema = z.object({
     .enum(["text-to-image", "image-to-video", "continue-video"])
     .optional()
     .default("text-to-image"),
+  workflow: z.record(z.any(), z.any()).optional(),
 });
 
 export type GenerateImageSchema = z.infer<typeof generateImageSchema>;
