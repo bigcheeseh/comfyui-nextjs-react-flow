@@ -103,7 +103,7 @@ function DnDFlow() {
                     ...node,
                     data: {
                       ...node.data,
-                      files: { ...(node.data as unknown)?.files, [handleId]: file },
+                      files: { ...(node.data as any).files, [handleId]: file },
                     },
                   };
                 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { memo, useState, useEffect } from "react";
+import { memo, useState, useEffect, useCallback, useRef } from "react";
 import { Handle, Position, useReactFlow } from "@xyflow/react";
-import { Loader2, Image as ImageIcon, Video, AlertCircle, Play, Upload, X } from "lucide-react";
+import { NodeResizer } from '@xyflow/react';
+import { Loader2, Image as ImageIcon, Video, AlertCircle, Play, Upload, X, Maximize2 } from "lucide-react";
 import type { GenerationType } from "@/lib/types/asset";
 import Image from "next/image";
 import { useGenerationTracker } from "@/providers/generation-provider";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
 
 export type NodeType = GenerationType;
 
@@ -46,14 +46,33 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
   },
 };
 
-function GenerationNodeComponent({ id, data }: { id: string; data: NodeData }) {
+function GenerationNodeComponent({ id, data, selected }: { id: string; data: NodeData; selected?: boolean }) {
   const config = TYPE_CONFIG[data.nodeType];
   const { trackGeneration, isGenerating } = useGenerationTracker();
   const { deleteElements } = useReactFlow();
+  const [isResizerVisible, setIsResizerVisible] = useState(false);
+  const nodeRef = useRef<HTMLDivElement>(null);
 
   const handleDelete = useCallback(() => {
     deleteElements({ nodes: [{ id }] });
   }, [id, deleteElements]);
+
+  // Click outside to hide resizer
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (nodeRef.current && !nodeRef.current.contains(event.target as Node)) {
+        setIsResizerVisible(false);
+      }
+    }
+    
+    // Also close on background click from React Flow
+    if (isResizerVisible) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isResizerVisible]);
 
   // Track status polling if assetId exists
   const { data: statusData } = useQuery({
@@ -94,119 +113,136 @@ function GenerationNodeComponent({ id, data }: { id: string; data: NodeData }) {
   };
 
   return (
-    <div className={`w-96 p-2 rounded-xl border bg-zinc-900/90 shadow-2xl backdrop-blur-md ${config.color}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-        <div className="flex items-center gap-2 font-semibold text-zinc-100">
-          {config.output === "video" ? <Video className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
-          {config.title}
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-            {status}
-          </span>
-          <button 
-            onClick={handleDelete}
-            className="text-zinc-500 hover:text-red-400 transition-colors"
-            title="Delete node"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="p-4 space-y-4">
-        {/* Prompt */}
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-400">Prompt</label>
-          <textarea
-            value={data.prompt}
-            onChange={(e) => data.onChangePrompt(id, e.target.value)}
-            className="w-full resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"
-            rows={3}
-            placeholder="Describe your vision..."
-          />
+    <div ref={nodeRef} className="h-full w-full relative" onClick={(e) => {
+      // Prevent node clicks from hiding it immediately if we just toggled it
+      e.stopPropagation();
+    }}>
+      <NodeResizer minWidth={300} minHeight={200} isVisible={isResizerVisible} />
+      <div className={`h-full w-full flex flex-col p-2 rounded-xl border bg-zinc-900/90 shadow-2xl backdrop-blur-md ${config.color} relative`}>
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <div className="flex items-center gap-2 font-semibold text-zinc-100">
+            {config.output === "video" ? <Video className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
+            {config.title}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+              {status}
+            </span>
+            <button 
+              onClick={handleDelete}
+              className="text-zinc-500 hover:text-red-400 transition-colors"
+              title="Delete node"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Inputs */}
-        {config.inputs.map((input, idx) => (
-          <div key={input.id} className="space-y-1  flex items-center justify-center relative">
-            <Handle
-              type="target"
-              position={Position.Left}
-              id={input.id}
-              className="!h-3 !w-3 !bg-zinc-400 !border-2 !border-zinc-900 -ml-[23px] top-1/2"
+        <div className="flex-1 flex flex-col p-4 space-y-4 overflow-y-auto">
+          {/* Prompt */}
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-zinc-400">Prompt</label>
+            <textarea
+              value={data.prompt}
+              onChange={(e) => data.onChangePrompt(id, e.target.value)}
+              className="w-full resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-violet-500"
+              rows={3}
+              placeholder="Describe your vision..."
             />
-            <div className="flex flex-col w-full">
-              <label className="text-xs font-medium text-zinc-400 mb-1">{input.label}</label>
-              <div className="flex items-center gap-2 w-full">
-                <label className="flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 w-full transition-colors">
-                  <Upload className="mr-2 h-3 w-3" />
-                  {data.files[input.id] instanceof File ? (data.files[input.id] as File).name : "Upload or Connect"}
-                  <input
-                    type="file"
-                    accept={input.type === "image" ? "image/*" : "video/*"}
-                    className="hidden"
-                    onChange={(e) => handleFileChange(e, input.id)}
-                  />
-                </label>
+          </div>
+
+          {/* Inputs */}
+          {config.inputs.map((input, idx) => (
+            <div key={input.id} className="space-y-1 flex items-center justify-center relative">
+              <Handle
+                type="target"
+                position={Position.Left}
+                id={input.id}
+                className="!h-3 !w-3 !bg-zinc-400 !border-2 !border-zinc-900 -ml-[23px] top-1/2"
+              />
+              <div className="flex flex-col w-full">
+                <label className="text-xs font-medium text-zinc-400 mb-1">{input.label}</label>
+                <div className="flex items-center gap-2 w-full">
+                  <label className="flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 w-full transition-colors truncate text-ellipsis whitespace-nowrap overflow-hidden">
+                    <Upload className="mr-2 h-3 w-3 shrink-0" />
+                    <span className="truncate">{data.files[input.id] instanceof File ? (data.files[input.id] as File).name : "Upload or Connect"}</span>
+                    <input
+                      type="file"
+                      accept={input.type === "image" ? "image/*" : "video/*"}
+                      className="hidden"
+                      onChange={(e) => handleFileChange(e, input.id)}
+                    />
+                  </label>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ))}
 
-        {/* Action */}
-        <button
-          onClick={handleGenerate}
-          disabled={isGeneratingNode || !data.prompt}
-          className="w-full rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
-        >
-          {isGeneratingNode ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}
-          {isGeneratingNode ? "Generating..." : "Generate"}
-        </button>
+          {/* Action */}
+          <button
+            onClick={handleGenerate}
+            disabled={isGeneratingNode || !data.prompt}
+            className="w-full rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center shrink-0"
+          >
+            {isGeneratingNode ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}
+            {isGeneratingNode ? "Generating..." : "Generate"}
+          </button>
 
-        {/* Output Preview */}
-        {(status === "completed" && resultUrl) && (
-          <div className="mt-4 rounded-lg border border-zinc-800 bg-black aspect-square flex items-center justify-center relative">
-            <Handle
-              type="source"
-              position={Position.Right}
-              id="output"
-              className="!h-4 !w-4 !bg-violet-500 !border-2 !border-zinc-900  -mr-[25px] top-1/2 -translate-y-1/2 z-10"
-            />
-            {config.output === "video" ? (
-              <video src={resultUrl} controls className="h-full w-full object-cover" autoPlay loop muted />
-            ) : (
-              <img src={resultUrl} alt="Generated" className="h-full w-full object-cover" />
-            )}
-            {/* Output Handle */}
-          </div>
-        )}
-
-        {(status === "pending" || status === "processing") && (
-          <div className="mt-4 p-4 rounded-lg border border-zinc-800 bg-black/50 space-y-2">
-            <div className="flex justify-between text-xs text-zinc-400">
-              <span>Progress</span>
-              <span>{progress}%</span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full rounded-full bg-violet-500 transition-all duration-300"
-                style={{ width: `${progress}%` }}
+          {/* Output Preview */}
+          {(status === "completed" && resultUrl) && (
+            <div className="mt-auto min-h-[200px] flex-1 w-full rounded-lg border border-zinc-800 bg-black flex items-center justify-center relative overflow-hidden">
+              <Handle
+                type="source"
+                position={Position.Right}
+                id="output"
+                className="!h-4 !w-4 !bg-violet-500 !border-2 !border-zinc-900 -mr-[13px] top-1/2 -translate-y-1/2 z-10"
               />
+              {config.output === "video" ? (
+                <video src={resultUrl} controls className="h-full w-full object-contain" autoPlay loop muted />
+              ) : (
+                <img src={resultUrl} alt="Generated" className="h-full w-full object-contain" />
+              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {status === "failed" && (
-          <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-400">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            Generation failed.
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
+          {(status === "pending" || status === "processing") && (
+            <div className="mt-auto p-4 rounded-lg border border-zinc-800 bg-black/50 space-y-2 shrink-0">
+              <div className="flex justify-between text-xs text-zinc-400">
+                <span>Progress</span>
+                <span>{progress}%</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-violet-500 transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
 
-export const GenerationNode = memo(GenerationNodeComponent);
+          {status === "failed" && (
+            <div className="mt-auto flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-400 shrink-0">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              Generation failed.
+            </div>
+          )}
+          </div>
+
+          {/* Resize Toggle Button */}
+          <button
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsResizerVisible((prev) => !prev);
+          }}
+          className={`absolute bottom-2 right-2 p-1.5 rounded-md transition-colors z-50 ${isResizerVisible ? 'bg-violet-500 text-white' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'}`}
+          title="Toggle Resize"
+          >
+          <Maximize2 className="h-3 w-3" />
+          </button>
+          </div>
+          </div>
+          );
+          }
+
+          export const GenerationNode = memo(GenerationNodeComponent);
