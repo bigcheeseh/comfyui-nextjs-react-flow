@@ -44,6 +44,8 @@ export async function POST(request: NextRequest) {
     const prompt = formData.get("prompt") as string;
     const type = (formData.get("type") as "image" | "video") || "image";
     const generation_type = formData.get("generation_type") as GenerationType;
+    const width = parseInt(formData.get("width") as string) || 720;
+    const height = parseInt(formData.get("height") as string) || 1280;
 
     if (!prompt) {
       return NextResponse.json(
@@ -89,7 +91,7 @@ export async function POST(request: NextRequest) {
     // ---------------------------------------------------------------
     // 4. Fire-and-forget: start ComfyUI generation
     // ---------------------------------------------------------------
-    generateWithComfyUI(asset.id, prompt, generation_type, files).catch((err) =>
+    generateWithComfyUI(asset.id, prompt, width, height, generation_type, files).catch((err) =>
       console.error("[generate/image] ComfyUI generation error:", err)
     );
 

@@ -1,0 +1,204 @@
+{
+  "113": {
+    "inputs": {
+      "clip_name": "wan_21_clip_vision_h.safetensors"
+    },
+    "class_type": "CLIPVisionLoader",
+    "_meta": {
+      "title": "Load CLIP Vision"
+    }
+  },
+  "132": {
+    "inputs": {
+      "text": ""
+    },
+    "class_type": "ttN text",
+    "_meta": {
+      "title": "user_prompt"
+    }
+  },
+  "282": {
+    "inputs": {
+      "prompt": "",
+      "clip": [
+        "432",
+        0
+      ],
+      "vae": [
+        "433",
+        0
+      ]
+    },
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "_meta": {
+      "title": "TextEncodeQwenImageEditPlus (Negative, leave blank)"
+    }
+  },
+  "283": {
+    "inputs": {
+      "prompt": [
+        "132",
+        0
+      ],
+      "clip": [
+        "432",
+        0
+      ],
+      "vae": [
+        "433",
+        0
+      ],
+      "image1": [
+        "435",
+        0
+      ],
+      "image2": [
+        "439",
+        0
+      ],
+      "image3": [
+        "440",
+        0
+      ],
+      "image4": [
+        "442",
+        0
+      ]
+    },
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "_meta": {
+      "title": "TextEncodeQwenImageEditPlus (Positive)"
+    }
+  },
+  "286": {
+    "inputs": {
+      "seed": 42,
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "heun",
+      "scheduler": "beta",
+      "denoise": 1,
+      "positive": [
+        "283",
+        0
+      ],
+      "negative": [
+        "282",
+        0
+      ],
+      "latent_image": [
+        "429",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "291": {
+    "inputs": {
+      "samples": [
+        "286",
+        0
+      ],
+      "vae": [
+        "433",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "295": {
+    "inputs": {
+      "images": [
+        "291",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Preview Image"
+    }
+  },
+  "429": {
+    "inputs": {
+      "width": 720,
+      "height": 1280,
+      "batch_size": 1
+    },
+    "class_type": "EmptySD3LatentImage",
+    "_meta": {
+      "title": "user_latent_image"
+    }
+  },
+  "431": {
+    "inputs": {
+      "unet_name": "Qwen-Rapid-AIO-SFW-v23.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model"
+    }
+  },
+  "432": {
+    "inputs": {
+      "clip_name": "qwen\\qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "type": "stable_diffusion",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "433": {
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "435": {
+    "inputs": {
+      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "user_image_1"
+    }
+  },
+  "439": {
+    "inputs": {
+      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "user_image_2"
+    }
+  },
+  "440": {
+    "inputs": {
+      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "user_image_1"
+    }
+  },
+  "442": {
+    "inputs": {
+      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "user_image_1"
+    }
+  }
+}

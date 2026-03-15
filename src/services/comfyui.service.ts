@@ -39,6 +39,8 @@ const COMFYUI_URL = process.env.COMFYUI_URL || "127.0.0.1:8188";
 export async function generateWithComfyUI(
   assetId: string,
   prompt: string,
+  width: number,
+  height: number,
   externalWorkflow?: GenerationType,
   files: File[] = []
 ): Promise<void> {
@@ -108,7 +110,7 @@ export async function generateWithComfyUI(
 
     // 2. Inject prompt into workflow
     // If we had image inputs, we would inject uploadedFilenames here as well
-    injectPrompt(workflow, prompt, uploadedFilenames);
+    injectInputs(workflow, prompt, width, height, uploadedFilenames);
 
     // 3. Connect to ComfyUI
     await client.connect();
@@ -177,11 +179,13 @@ export async function generateWithComfyUI(
 }
 
 /**
- * Simple helper to inject prompt into a ComfyUI workflow JSON.
- * It specifically targets the node with _meta.title === "user_prompt".
+ * Simple helper to inject prompt and dimensions into a ComfyUI workflow JSON.
+ * It specifically targets the node with _meta.title === "user_prompt" and "user_latent_image".
  */
-function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, uploadedFilenames?: string[]) {
-  let injected = false;
+function injectInputs(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, width: number, height: number, uploadedFilenames?: string[]) {
+  let promptInjected = false;
+  let dimensionsInjected = false;
+
   for (const nodeId in workflow) {
     const node = workflow[nodeId as keyof COMFY_UI_WORKFLOW_TYPE];
 
@@ -189,7 +193,16 @@ function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, uploaded
     if (node._meta?.title === "user_prompt") {
       if (node.inputs && 'text' in node.inputs) {
         node.inputs.text = prompt;
-        injected = true;
+        promptInjected = true;
+      }
+    }
+    
+    // Look for the latent image node to inject dimensions
+    if (node._meta?.title === "user_latent_image") {
+      if (node.inputs && 'width' in node.inputs && 'height' in node.inputs) {
+        node.inputs.width = width;
+        node.inputs.height = height;
+        dimensionsInjected = true;
       }
     }
     
@@ -199,7 +212,10 @@ function injectPrompt(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, uploaded
     // }
   }
 
-  if (!injected) {
+  if (!promptInjected) {
     console.warn("[ComfyUI] Could not find a node with _meta.title === 'user_prompt' to inject prompt into. Using workflow as is.");
+  }
+  if (!dimensionsInjected) {
+    console.warn("[ComfyUI] Could not find a node with _meta.title === 'user_latent_image' to inject dimensions into.");
   }
 }

@@ -14,18 +14,22 @@ export type NodeType = GenerationType;
 interface NodeData {
   nodeType: NodeType;
   prompt: string;
+  width: number;
+  height: number;
   files: Record<string, File | string>; // key: handle id, value: File or URL
-  onGenerate: (nodeId: string, prompt: string, files: File[]) => void;
+  onGenerate: (nodeId: string, prompt: string, width: number, height: number, files: File[]) => void;
   status?: string;
   progress?: number;
   resultUrl?: string;
   assetId?: string;
   onChangePrompt: (nodeId: string, prompt: string) => void;
+  onChangeWidth: (nodeId: string, width: number) => void;
+  onChangeHeight: (nodeId: string, height: number) => void;
   onUploadFile: (nodeId: string, handleId: string, file: File) => void;
 }
 
-const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "video", label: string }[], output: "image" | "video", title: string, color: string }> = {
-  "text-to-image": { inputs: [], output: "image", title: "Text to Image", color: "border-blue-500" },
+const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "video", label: string }[], output: "image" | "video", title: string, color: string, defaultWidth: number, defaultHeight: number, maxWidth: number, maxHeight: number }> = {
+  "text-to-image": { inputs: [], output: "image", title: "Text to Image", color: "border-blue-500", defaultWidth: 720, defaultHeight: 1280, maxWidth: 1920, maxHeight: 1920 },
   "edit-image": {
     inputs: [
       { id: "image_1", type: "image", label: "Image 1" },
@@ -33,16 +37,16 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
       { id: "image_3", type: "image", label: "Image 3" },
       { id: "image_4", type: "image", label: "Image 4" },
     ],
-    output: "image", title: "Edit Image", color: "border-indigo-500"
+    output: "image", title: "Edit Image", color: "border-indigo-500", defaultWidth: 720, defaultHeight: 1280, maxWidth: 1920, maxHeight: 1920
   },
-  "text-to-video": { inputs: [], output: "video", title: "Text to Video", color: "border-purple-500" },
+  "text-to-video": { inputs: [], output: "video", title: "Text to Video", color: "border-purple-500", defaultWidth: 480, defaultHeight: 832, maxWidth: 1280, maxHeight: 1280 },
   "image-to-video": {
     inputs: [{ id: "image_1", type: "image", label: "Image Input" }],
-    output: "video", title: "Image to Video", color: "border-fuchsia-500"
+    output: "video", title: "Image to Video", color: "border-fuchsia-500", defaultWidth: 480, defaultHeight: 832, maxWidth: 1280, maxHeight: 1280
   },
   "continue-video": {
     inputs: [{ id: "video_1", type: "video", label: "Video Input" }],
-    output: "video", title: "Continue Video", color: "border-pink-500"
+    output: "video", title: "Continue Video", color: "border-pink-500", defaultWidth: 480, defaultHeight: 832, maxWidth: 1280, maxHeight: 1280
   },
 };
 
@@ -52,6 +56,9 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
   const { deleteElements } = useReactFlow();
   const [isResizerVisible, setIsResizerVisible] = useState(false);
   const nodeRef = useRef<HTMLDivElement>(null);
+
+  const width = data.width || config.defaultWidth;
+  const height = data.height || config.defaultHeight;
 
   const handleDelete = useCallback(() => {
     deleteElements({ nodes: [{ id }] });
@@ -103,7 +110,7 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
         filesArray.push(val);
       }
     });
-    data.onGenerate(id, data.prompt, filesArray);
+    data.onGenerate(id, data.prompt, width, height, filesArray);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, handleId: string) => {
@@ -139,7 +146,7 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
           </div>
         </div>
 
-        <div className="flex-1 flex flex-col p-4 space-y-4 overflow-y-auto">
+        <div className="flex-1 flex flex-col p-4 space-y-4 nodrag">
           {/* Prompt */}
           <div className="space-y-1">
             <label className="text-xs font-medium text-zinc-400">Prompt</label>
@@ -152,6 +159,32 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
             />
           </div>
 
+          {/* Dimensions */}
+          <div className="flex gap-2">
+            <div className="flex-1 space-y-1">
+              <label className="text-[10px] font-medium text-zinc-400">Width (Max: {config.maxWidth})</label>
+              <input
+                type="number"
+                value={width}
+                onChange={(e) => data.onChangeWidth(id, Math.min(config.maxWidth, Number(e.target.value)))}
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-violet-500"
+                min={64}
+                max={config.maxWidth}
+              />
+            </div>
+            <div className="flex-1 space-y-1">
+              <label className="text-[10px] font-medium text-zinc-400">Height (Max: {config.maxHeight})</label>
+              <input
+                type="number"
+                value={height}
+                onChange={(e) => data.onChangeHeight(id, Math.min(config.maxHeight, Number(e.target.value)))}
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 outline-none focus:border-violet-500"
+                min={64}
+                max={config.maxHeight}
+              />
+            </div>
+          </div>
+
           {/* Inputs */}
           {config.inputs.map((input, idx) => (
             <div key={input.id} className="space-y-1 flex items-center justify-center relative">
@@ -159,7 +192,7 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
                 type="target"
                 position={Position.Left}
                 id={input.id}
-                className="!h-3 !w-3 !bg-zinc-400 !border-2 !border-zinc-900 -ml-[23px] top-1/2"
+                className="!h-4 !w-4 !bg-zinc-400 !border-2 !border-zinc-900 !-left-[26px] top-1/2 z-10"
               />
               <div className="flex flex-col w-full">
                 <label className="text-xs font-medium text-zinc-400 mb-1">{input.label}</label>
@@ -191,18 +224,20 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
 
           {/* Output Preview */}
           {(status === "completed" && resultUrl) && (
-            <div className="mt-auto min-h-[200px] flex-1 w-full rounded-lg border border-zinc-800 bg-black flex items-center justify-center relative overflow-hidden">
+            <div className="mt-auto min-h-[200px] flex-1 w-full relative">
               <Handle
                 type="source"
                 position={Position.Right}
                 id="output"
-                className="!h-4 !w-4 !bg-violet-500 !border-2 !border-zinc-900 -mr-[13px] top-1/2 -translate-y-1/2 z-10"
+                className="!h-5 !w-5 !bg-violet-500 !border-2 !border-zinc-900 !-right-[26px] top-1/2 -translate-y-1/2 z-50"
               />
-              {config.output === "video" ? (
-                <video src={resultUrl} controls className="h-full w-full object-contain" autoPlay loop muted />
-              ) : (
-                <img src={resultUrl} alt="Generated" className="h-full w-full object-contain" />
-              )}
+              <div className="h-full w-full rounded-lg border border-zinc-800 bg-black flex items-center justify-center overflow-hidden">
+                {config.output === "video" ? (
+                  <video src={resultUrl} controls className="h-full w-full object-contain" autoPlay loop muted />
+                ) : (
+                  <img src={resultUrl} alt="Generated" className="h-full w-full object-contain" />
+                )}
+              </div>
             </div>
           )}
 

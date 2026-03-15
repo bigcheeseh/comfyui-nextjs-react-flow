@@ -82,7 +82,7 @@
     },
     "class_type": "EmptySD3LatentImage",
     "_meta": {
-      "title": "EmptySD3LatentImage"
+      "title": "user_latent_image"
     }
   },
   "16": {

@@ -85,11 +85,33 @@ function DnDFlow() {
           nodeType: type as NodeType,
           prompt: "",
           files: {},
+          width: 0, // Will fallback to default in component
+          height: 0,
           onChangePrompt: (nodeId: string, prompt: string) => {
             setNodes((nds) =>
               nds.map((node) => {
                 if (node.id === nodeId) {
                   return { ...node, data: { ...node.data, prompt } };
+                }
+                return node;
+              })
+            );
+          },
+          onChangeWidth: (nodeId: string, width: number) => {
+            setNodes((nds) =>
+              nds.map((node) => {
+                if (node.id === nodeId) {
+                  return { ...node, data: { ...node.data, width } };
+                }
+                return node;
+              })
+            );
+          },
+          onChangeHeight: (nodeId: string, height: number) => {
+            setNodes((nds) =>
+              nds.map((node) => {
+                if (node.id === nodeId) {
+                  return { ...node, data: { ...node.data, height } };
                 }
                 return node;
               })
@@ -103,7 +125,7 @@ function DnDFlow() {
                     ...node,
                     data: {
                       ...node.data,
-                      files: { ...(node.data as any).files, [handleId]: file },
+                      files: { ...(node.data as unknown as Record<string, unknown>).files as Record<string, File>, [handleId]: file },
                     },
                   };
                 }
@@ -111,7 +133,7 @@ function DnDFlow() {
               })
             );
           },
-          onGenerate: async (nodeId: string, prompt: string, uploadedFiles: File[]) => {
+          onGenerate: async (nodeId: string, prompt: string, width: number, height: number, uploadedFiles: File[]) => {
             // Find current node and incoming edges
             setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: "pending" } } : n)));
             
@@ -139,6 +161,9 @@ function DnDFlow() {
               const formData = new FormData();
               formData.append("prompt", prompt);
               formData.append("generation_type", type);
+              formData.append("width", width.toString());
+              formData.append("height", height.toString());
+              
               filesToUpload.forEach((file, idx) => {
                 formData.append(`file_${idx}`, file);
               });
