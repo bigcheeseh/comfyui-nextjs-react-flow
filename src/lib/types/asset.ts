@@ -9,7 +9,7 @@
 export type AssetType = "image" | "video";
 
 /** Possible generation methods */
-export type GenerationType = "text-to-image" | "edit-image" | "text-to-video" | "image-to-video" | "continue-video";
+export type GenerationType = "text-to-image" | "edit-image" | "text-to-video" | "image-to-video" | "continue-video" | "digital-illustration";
 
 /** Possible statuses for an asset during its lifecycle */
 export type AssetStatus = "pending" | "processing" | "completed" | "failed";

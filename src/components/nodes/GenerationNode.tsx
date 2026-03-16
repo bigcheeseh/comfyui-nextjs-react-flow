@@ -25,7 +25,8 @@ interface NodeData {
   onChangePrompt: (nodeId: string, prompt: string) => void;
   onChangeWidth: (nodeId: string, width: number) => void;
   onChangeHeight: (nodeId: string, height: number) => void;
-  onUploadFile: (nodeId: string, handleId: string, file: File) => void;
+  onUploadFile: (nodeId: string, handleId: string, file: File | string) => void;
+  onComplete?: (nodeId: string, resultUrl: string) => void;
 }
 
 const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "video", label: string }[], output: "image" | "video", title: string, color: string, defaultWidth: number, defaultHeight: number, maxWidth: number, maxHeight: number }> = {
@@ -35,7 +36,6 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
       { id: "image_1", type: "image", label: "Image 1" },
       { id: "image_2", type: "image", label: "Image 2" },
       { id: "image_3", type: "image", label: "Image 3" },
-      { id: "image_4", type: "image", label: "Image 4" },
     ],
     output: "image", title: "Edit Image", color: "border-indigo-500", defaultWidth: 720, defaultHeight: 1280, maxWidth: 1920, maxHeight: 1920
   },
@@ -47,6 +47,10 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
   "continue-video": {
     inputs: [{ id: "video_1", type: "video", label: "Video Input" }],
     output: "video", title: "Continue Video", color: "border-pink-500", defaultWidth: 480, defaultHeight: 832, maxWidth: 1280, maxHeight: 1280
+  },
+  "digital-illustration": {
+    inputs: [],
+    output: "image", title: "Digital Illustration", color: "border-yellow-500", defaultWidth: 1728, defaultHeight: 1152, maxWidth: 2048, maxHeight: 2048
   },
 };
 
@@ -101,6 +105,13 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
   const progress = statusData?.progress || data.progress || 0;
   const resultUrl = statusData?.url || data.resultUrl;
   const isGeneratingNode = status === "pending" || status === "processing" || isGenerating(data.assetId || "");
+
+  // Sync resultUrl to parent when completed
+  useEffect(() => {
+    if (status === "completed" && resultUrl && data.onComplete) {
+      data.onComplete(id, resultUrl);
+    }
+  }, [status, resultUrl, id, data.onComplete]);
 
   const handleGenerate = () => {
     // Collect files
@@ -199,7 +210,13 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
                 <div className="flex items-center gap-2 w-full">
                   <label className="flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 w-full transition-colors truncate text-ellipsis whitespace-nowrap overflow-hidden">
                     <Upload className="mr-2 h-3 w-3 shrink-0" />
-                    <span className="truncate">{data.files[input.id] instanceof File ? (data.files[input.id] as File).name : "Upload or Connect"}</span>
+                    <span className="truncate">
+                      {data.files[input.id] instanceof File 
+                        ? (data.files[input.id] as File).name 
+                        : typeof data.files[input.id] === 'string'
+                          ? "Connected Output"
+                          : "Upload or Connect"}
+                    </span>
                     <input
                       type="file"
                       accept={input.type === "image" ? "image/*" : "video/*"}
@@ -208,6 +225,11 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
                     />
                   </label>
                 </div>
+                {typeof data.files[input.id] === 'string' && input.type === 'image' && (
+                  <div className="mt-1 h-12 w-full rounded border border-zinc-800 overflow-hidden bg-black">
+                    <img src={data.files[input.id] as string} className="h-full w-full object-cover opacity-50" alt="Preview" />
+                  </div>
+                )}
               </div>
             </div>
           ))}

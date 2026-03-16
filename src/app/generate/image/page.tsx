@@ -41,7 +41,7 @@ function DnDFlow() {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, getNodes, getEdges } = useReactFlow();
   const { trackGeneration } = useGenerationTracker();
 
   const onNodesChange = useCallback(
@@ -53,8 +53,47 @@ function DnDFlow() {
     []
   );
 
+  const onEdgesDelete = useCallback(
+    (edgesToDelete: Edge[]) => {
+      setNodes((nds) => nds.map((node) => {
+        const updatedFiles = { ...(node.data as any).files };
+        let changed = false;
+        edgesToDelete.forEach(edge => {
+          if (edge.target === node.id && edge.targetHandle && typeof updatedFiles[edge.targetHandle] === 'string') {
+            delete updatedFiles[edge.targetHandle];
+            changed = true;
+          }
+        });
+        return changed ? { ...node, data: { ...node.data, files: updatedFiles } } : node;
+      }));
+    },
+    []
+  );
+
   const onConnect = useCallback(
-    (params: Connection) => setEdges((eds) => addEdge({ ...params, type: 'custom' }, eds)),
+    (params: Connection) => {
+      setEdges((eds) => addEdge({ ...params, type: 'custom' }, eds));
+      
+      // If source has resultUrl, set it to target input
+      setNodes((nds) => {
+        const sourceNode = nds.find(n => n.id === params.source);
+        if (sourceNode?.data.resultUrl && params.targetHandle) {
+          return nds.map((n) => {
+            if (n.id === params.target) {
+              return {
+                ...n,
+                data: {
+                  ...n.data,
+                  files: { ...(n.data as any).files, [params.targetHandle!]: sourceNode.data.resultUrl }
+                }
+              };
+            }
+            return n;
+          });
+        }
+        return nds;
+      });
+    },
     []
   );
 
@@ -117,7 +156,33 @@ function DnDFlow() {
               })
             );
           },
-          onUploadFile: (nodeId: string, handleId: string, file: File) => {
+          onComplete: (nodeId: string, resultUrl: string) => {
+            setNodes((nds) => {
+              const updatedNodes = nds.map((node) => {
+                if (node.id === nodeId) {
+                  return { ...node, data: { ...node.data, resultUrl, status: "completed" } };
+                }
+                return node;
+              });
+              
+              const currentEdges = getEdges();
+              const targetEdges = currentEdges.filter(e => e.source === nodeId);
+              return updatedNodes.map(node => {
+                const targetEdge = targetEdges.find(e => e.target === node.id);
+                if (targetEdge && targetEdge.targetHandle) {
+                   return {
+                     ...node,
+                     data: {
+                       ...node.data,
+                       files: { ...(node.data as any).files, [targetEdge.targetHandle]: resultUrl }
+                     }
+                   }
+                }
+                return node;
+              });
+            });
+          },
+          onUploadFile: (nodeId: string, handleId: string, file: File | string) => {
             setNodes((nds) =>
               nds.map((node) => {
                 if (node.id === nodeId) {
@@ -125,7 +190,7 @@ function DnDFlow() {
                     ...node,
                     data: {
                       ...node.data,
-                      files: { ...(node.data as unknown as Record<string, unknown>).files as Record<string, File>, [handleId]: file },
+                      files: { ...(node.data as unknown as Record<string, unknown>).files as Record<string, File | string>, [handleId]: file },
                     },
                   };
                 }
@@ -134,26 +199,33 @@ function DnDFlow() {
             );
           },
           onGenerate: async (nodeId: string, prompt: string, width: number, height: number, uploadedFiles: File[]) => {
-            // Find current node and incoming edges
+            // The uploadedFiles passed from the component are just the ones manually uploaded in that node.
+            // But we have both manual and connected files in node.data.files.
+            
             setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: "pending" } } : n)));
             
             try {
-              const currentEdges = edges.filter((e) => e.target === nodeId);
-              const filesToUpload: File[] = [...uploadedFiles];
-
-              // Gather files from connected source nodes
-              for (const edge of currentEdges) {
-                const sourceNode = nodes.find((n) => n.id === edge.source);
-                if (sourceNode && sourceNode.data.resultUrl) {
-                  const url = sourceNode.data.resultUrl as string;
-                  try {
-                    const res = await fetch(url);
-                    const blob = await res.blob();
-                    const ext = blob.type.includes("video") ? "mp4" : "png";
-                    const file = new File([blob], `input_${edge.source}.${ext}`, { type: blob.type });
-                    filesToUpload.push(file);
-                  } catch (e) {
-                    console.error("Failed to fetch connected node output", e);
+              const currentNodes = getNodes();
+              const currentNode = currentNodes.find(n => n.id === nodeId);
+              const allFiles: File[] = [];
+              
+              if (currentNode) {
+                const filesMap = (currentNode.data as any).files as Record<string, File | string>;
+                for (const key in filesMap) {
+                  const val = filesMap[key];
+                  if (val instanceof File) {
+                    allFiles.push(val);
+                  } else if (typeof val === 'string') {
+                    // It's a connected URL, fetch it and convert to File
+                    try {
+                      const res = await fetch(val);
+                      const blob = await res.blob();
+                      const ext = blob.type.includes("video") ? "mp4" : "png";
+                      const file = new File([blob], `input_${key}.${ext}`, { type: blob.type });
+                      allFiles.push(file);
+                    } catch (e) {
+                      console.error("Failed to fetch connected file", e);
+                    }
                   }
                 }
               }
@@ -164,7 +236,7 @@ function DnDFlow() {
               formData.append("width", width.toString());
               formData.append("height", height.toString());
               
-              filesToUpload.forEach((file, idx) => {
+              allFiles.forEach((file, idx) => {
                 formData.append(`file_${idx}`, file);
               });
 
@@ -174,7 +246,9 @@ function DnDFlow() {
               });
 
               if (!res.ok) {
-                throw new Error("Failed to generate");
+                const errorData = await res.json().catch(() => null);
+                console.error("Server returned an error:", res.status, res.statusText, errorData);
+                throw new Error(errorData?.error || "Failed to generate");
               }
 
               const data = await res.json();
@@ -274,6 +348,12 @@ function DnDFlow() {
           >
             <span>Continue Video</span> <ArrowRight className="h-4 w-4 text-zinc-500" />
           </div>
+          <div 
+            className="cursor-grab rounded-lg border border-zinc-700 bg-zinc-800/50 p-3 text-sm transition-colors hover:border-yellow-500/50 hover:bg-zinc-800 flex items-center justify-between"
+            onDragStart={(e) => onDragStart(e, "digital-illustration")} draggable
+          >
+            <span>Digital Illustration</span> <ArrowRight className="h-4 w-4 text-zinc-500" />
+          </div>
           
           <div className="mt-auto rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-400">
             <p>Drag nodes to the canvas to create a workflow. Connect outputs to inputs to chain generations.</p>
@@ -288,6 +368,7 @@ function DnDFlow() {
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
+            onEdgesDelete={onEdgesDelete}
             onConnect={onConnect}
             onDrop={onDrop}
             onDragOver={onDragOver}

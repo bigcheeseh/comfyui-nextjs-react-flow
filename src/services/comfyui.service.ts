@@ -9,10 +9,8 @@ import { ComfyUIClient, Prompt } from "comfy-ui-client";
 import { randomUUID } from "crypto";
 import { readFile } from "fs/promises";
 import path from "path";
-import workflowJSON from "../app/workflows/z_image_api.json"
 import { GenerationType } from "@/lib/types/asset";
 
-export type COMFY_UI_WORKFLOW_TYPE = typeof workflowJSON
 // Simple in-memory cache for buffers (for demo/development purposes)
 // We use 'global' to ensure the cache survives HMR/reloads in development.
 const globalWithCache = global as typeof globalThis & {
@@ -48,34 +46,31 @@ export async function generateWithComfyUI(
   const clientId = randomUUID();
   const client = new ComfyUIClient(COMFYUI_URL, clientId);
 
+  console.log({ files })
   try {
-    // 1. Get workflow
     let workflow;
 
-    switch (externalWorkflow) {
-      case 'text-to-image':
-        workflow = workflowJSON
-        break;
-      default:
-        workflow = workflowJSON
-        break;
+    // Load workflow based on generationType
+    try {
+      let fileName = "z_image_api.json";
+      if (externalWorkflow === "edit-image") {
+        fileName = "qwen_image_edit_api.json";
+      } else if (externalWorkflow === "digital-illustration") {
+        fileName = "flux_digital_illustration_api.json";
+      }
+
+      const workflowPath = path.join(process.cwd(), "src/app/workflows", fileName);
+      const workflowData = await readFile(workflowPath, "utf-8");
+      workflow = JSON.parse(workflowData);
+    } catch (e) {
+      console.error("[ComfyUI] Failed to load default workflow", e);
     }
+
     if (!workflow && process.env.COMFYUI_WORKFLOW) {
       try {
         workflow = JSON.parse(process.env.COMFYUI_WORKFLOW);
       } catch (e) {
         console.error("[ComfyUI] Failed to parse COMFYUI_WORKFLOW env var", e);
-      }
-    }
-
-    // Default to the workflow file if nothing else is provided
-    if (!workflow) {
-      try {
-        const workflowPath = path.join(process.cwd(), "src/app/workflows/z_image_api.json");
-        const workflowData = await readFile(workflowPath, "utf-8");
-        workflow = JSON.parse(workflowData);
-      } catch (e) {
-        console.error("[ComfyUI] Failed to load default workflow", e);
       }
     }
 
@@ -108,8 +103,8 @@ export async function generateWithComfyUI(
       }
     }
 
+    console.log({ prompt, externalWorkflow, workflow})
     // 2. Inject prompt into workflow
-    // If we had image inputs, we would inject uploadedFilenames here as well
     injectInputs(workflow, prompt, width, height, uploadedFilenames);
 
     // 3. Connect to ComfyUI
@@ -180,14 +175,16 @@ export async function generateWithComfyUI(
 
 /**
  * Simple helper to inject prompt and dimensions into a ComfyUI workflow JSON.
- * It specifically targets the node with _meta.title === "user_prompt" and "user_latent_image".
+ * It specifically targets the node with _meta.title === "user_prompt" and "user_latent_image",
+ * and maps uploaded images to "user_image_X" nodes.
  */
-function injectInputs(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, width: number, height: number, uploadedFilenames?: string[]) {
+function injectInputs(workflow: Record<string, any>, prompt: string, width: number, height: number, uploadedFilenames?: string[]) {
   let promptInjected = false;
   let dimensionsInjected = false;
+  const imageNodes: { id: string; node: any; index: number }[] = [];
 
   for (const nodeId in workflow) {
-    const node = workflow[nodeId as keyof COMFY_UI_WORKFLOW_TYPE];
+    const node = workflow[nodeId];
 
     // Look for the specific node title "user_prompt"
     if (node._meta?.title === "user_prompt") {
@@ -198,22 +195,56 @@ function injectInputs(workflow: COMFY_UI_WORKFLOW_TYPE, prompt: string, width: n
     }
     
     // Look for the latent image node to inject dimensions
-    if (node._meta?.title === "user_latent_image") {
+    if (node._meta?.title === "user_latent_image" || node._meta?.title === "user_latent_image_sizes") {
       if (node.inputs && 'width' in node.inputs && 'height' in node.inputs) {
         node.inputs.width = width;
         node.inputs.height = height;
         dimensionsInjected = true;
       }
     }
-    
-    // Example: If we had a node for user_image, we'd inject the first uploaded filename
-    // if (node._meta?.title === "user_image" && uploadedFilenames?.length) {
-    //   node.inputs.image = uploadedFilenames[0];
-    // }
+
+    // Collect user image nodes
+    if (node._meta?.title?.startsWith("user_image_")) {
+      const indexStr = node._meta.title.replace("user_image_", "");
+      const index = parseInt(indexStr) || 1;
+      imageNodes.push({ id: nodeId, node, index });
+    }
+  }
+
+  // Handle uploaded images
+  if (imageNodes.length > 0) {
+    imageNodes.sort((a, b) => a.index - b.index || parseInt(a.id) - parseInt(b.id));
+    const files = uploadedFilenames || [];
+    const nodesToDelete = new Set<string>();
+
+    for (let i = 0; i < imageNodes.length; i++) {
+      if (i < files.length) {
+        imageNodes[i].node.inputs.image = files[i];
+      } else {
+        nodesToDelete.add(imageNodes[i].id);
+        delete workflow[imageNodes[i].id];
+      }
+    }
+
+    // Remove references to deleted nodes from other nodes
+    if (nodesToDelete.size > 0) {
+      for (const nodeId in workflow) {
+        const node = workflow[nodeId];
+        if (node.inputs) {
+          for (const inputKey in node.inputs) {
+            const val = node.inputs[inputKey];
+            if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'string' && nodesToDelete.has(val[0])) {
+              // Delete the input property to leave it disconnected
+              delete node.inputs[inputKey];
+            }
+          }
+        }
+      }
+    }
   }
 
   if (!promptInjected) {
-    console.warn("[ComfyUI] Could not find a node with _meta.title === 'user_prompt' to inject prompt into. Using workflow as is.");
+    console.warn("[ComfyUI] Could not find a node with _meta.title === 'user_prompt' to inject prompt into.");
   }
   if (!dimensionsInjected) {
     console.warn("[ComfyUI] Could not find a node with _meta.title === 'user_latent_image' to inject dimensions into.");

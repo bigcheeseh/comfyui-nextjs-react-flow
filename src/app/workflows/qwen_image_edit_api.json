@@ -59,10 +59,6 @@
       "image3": [
         "440",
         0
-      ],
-      "image4": [
-        "442",
-        0
       ]
     },
     "class_type": "TextEncodeQwenImageEditPlus",
@@ -78,6 +74,10 @@
       "sampler_name": "heun",
       "scheduler": "beta",
       "denoise": 1,
+      "model": [
+        "431",
+        0
+      ],
       "positive": [
         "283",
         0
@@ -167,7 +167,7 @@
   },
   "435": {
     "inputs": {
-      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+      "image": ""
     },
     "class_type": "LoadImage",
     "_meta": {
@@ -176,7 +176,7 @@
   },
   "439": {
     "inputs": {
-      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+      "image": ""
     },
     "class_type": "LoadImage",
     "_meta": {
@@ -185,20 +185,11 @@
   },
   "440": {
     "inputs": {
-      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
+      "image": ""
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "user_image_1"
-    }
-  },
-  "442": {
-    "inputs": {
-      "image": "Gemini_Generated_Image_kk1506kk1506kk15.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "user_image_1"
+      "title": "user_image_3"
     }
   }
 }
