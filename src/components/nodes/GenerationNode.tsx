@@ -50,7 +50,7 @@ const TYPE_CONFIG: Record<NodeType, { inputs: { id: string, type: "image" | "vid
   },
   "digital-illustration": {
     inputs: [],
-    output: "image", title: "Digital Illustration", color: "border-yellow-500", defaultWidth: 1728, defaultHeight: 1152, maxWidth: 2048, maxHeight: 2048
+    output: "image", title: "Digital Illustration", color: "border-yellow-500", defaultWidth: 1280, defaultHeight: 720, maxWidth: 2048, maxHeight: 2048
   },
 };
 
@@ -257,7 +257,7 @@ function GenerationNodeComponent({ id, data, selected }: { id: string; data: Nod
                 {config.output === "video" ? (
                   <video src={resultUrl} controls className="h-full w-full object-contain" autoPlay loop muted />
                 ) : (
-                  <img src={resultUrl} alt="Generated" className="h-full w-full object-contain" />
+                  <img src={resultUrl} alt="Generated" className="object-contain" />
                 )}
               </div>
             </div>
